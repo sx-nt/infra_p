@@ -292,6 +292,12 @@ Resources:
             RestApiId: !Ref ClasslyApi
             Path: /schedules/{scheduleId}/notify
             Method: post
+        UnpublishSchedule:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ClasslyApi
+            Path: /schedules/{scheduleId}/unpublish
+            Method: post
 
   UsersFunction:
     Type: AWS::Serverless::Function

@@ -305,17 +305,29 @@ export default function Schedules({ user }) {
     if (reason) act(schedule, 'reject', { body: { reason }, success: 'Grade devolvida para rascunho.' })
   }
 
+  const unpublish = async (schedule) => {
+    const reason = await promptDialog({
+      title: 'Despublicar grade',
+      message: `A grade ${schedule.term} (versão ${schedule.version}) deixa de aparecer para os professores e fica arquivada. Depois disso ela pode ser excluída.`,
+      label: 'Motivo',
+      placeholder: 'Ex.: grade publicada por engano',
+      confirmLabel: 'Despublicar',
+    })
+    if (reason) act(schedule, 'unpublish', { body: { reason }, success: 'Grade despublicada e arquivada.' })
+  }
+
   const remove = async (schedule) => {
+    const archived = schedule.status === 'ARCHIVED'
     if (!(await confirmDialog({
-      title: 'Excluir rascunho?',
-      message: `O rascunho da grade ${schedule.term} (versão ${schedule.version}) será apagado.`,
+      title: archived ? 'Excluir grade arquivada?' : 'Excluir rascunho?',
+      message: `A grade ${schedule.term} (versão ${schedule.version}) será apagada. Esta exclusão não pode ser desfeita.`,
       confirmLabel: 'Excluir',
       danger: true,
     }))) return
     try {
       await api(`/schedules/${schedule.scheduleId}`, { method: 'DELETE' })
       setSelected(null)
-      setMessage({ ok: 'Rascunho excluído.' })
+      setMessage({ ok: 'Grade excluída.' })
       await reload()
     } catch (err) {
       setMessage({ error: err.message })
@@ -364,11 +376,18 @@ export default function Schedules({ user }) {
           </>
         )
       case 'PUBLISHED':
-        return schedule.notification?.failed?.length ? (
-          <button type="button" onClick={() => act(schedule, 'notify', { success: (s) => `Reenvio concluído: ${s.notification.sent} e-mail(s) enviado(s) no total.` })}>
-            Reenviar e-mails com falha
-          </button>
-        ) : null
+        return (
+          <>
+            {schedule.notification?.failed?.length > 0 && (
+              <button type="button" onClick={() => act(schedule, 'notify', { success: (s) => `Reenvio concluído: ${s.notification.sent} e-mail(s) enviado(s) no total.` })}>
+                Reenviar e-mails com falha
+              </button>
+            )}
+            <button type="button" className="danger" onClick={() => unpublish(schedule)}>Despublicar</button>
+          </>
+        )
+      case 'ARCHIVED':
+        return <button type="button" className="danger" onClick={() => remove(schedule)}>Excluir</button>
       default:
         return null
     }
@@ -433,9 +452,11 @@ export default function Schedules({ user }) {
                   <h3>Grade {current.term} · versão {current.version}</h3>
                   <p className="muted small">
                     {STATUS_NAME[current.status]}
-                    {current.publishedAt
+                    {current.status === 'PUBLISHED'
                       ? ` em ${formatDate(current.publishedAt)} por ${current.publishedBy}`
-                      : ` · criada em ${formatDate(current.createdAt)}${current.createdBy ? ` por ${current.createdBy}` : ''}`}
+                      : current.publishedAt
+                        ? ` · publicada em ${formatDate(current.publishedAt)} por ${current.publishedBy}`
+                        : ` · criada em ${formatDate(current.createdAt)}${current.createdBy ? ` por ${current.createdBy}` : ''}`}
                   </p>
                 </div>
                 <div className="actions">

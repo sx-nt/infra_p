@@ -633,7 +633,7 @@ functions = {
             "POST /schedules/validate",
             "POST /schedules/generate",
             "ANY /schedules/{scheduleId}",
-            *[f"POST /schedules/{{scheduleId}}/{action}" for action in ("submit", "approve", "reject", "publish", "notify")],
+            *[f"POST /schedules/{{scheduleId}}/{action}" for action in ("submit", "approve", "reject", "publish", "notify", "unpublish")],
         ],
         list(TABLE_KEYS),
         send_email=True,

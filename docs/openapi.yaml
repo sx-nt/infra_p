@@ -381,7 +381,7 @@ paths:
         "422": { $ref: "#/components/responses/Conflicts" }
     delete:
       tags: [Grades]
-      summary: Exclui um rascunho (coordenação)
+      summary: Exclui um rascunho ou uma grade arquivada (coordenação)
       responses:
         "204": { description: Excluído }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -430,6 +430,23 @@ paths:
               type: object
               properties:
                 all: { type: boolean, default: false }
+      responses: *lifecycle
+
+  /schedules/{scheduleId}/unpublish:
+    post:
+      tags: [Grades]
+      summary: "Publicada → Arquivada: retira a grade de publicação, com motivo"
+      description: Os professores deixam de ver a grade. A transição fica no histórico e na auditoria; depois de arquivada, a grade pode ser excluída.
+      parameters: [{ $ref: "#/components/parameters/scheduleId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
       responses: *lifecycle
 
   /audit:

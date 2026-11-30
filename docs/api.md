@@ -92,18 +92,20 @@ uma grade inválida retorna `422` com a lista `errors`.
 | `POST /schedules` | Valida e salva rascunho (`term`, `allocations`) com a próxima versão do período. |
 | `GET /schedules/{scheduleId}` | Consulta uma grade (professor: só publicadas). |
 | `PUT /schedules/{scheduleId}` | Ajusta as alocações de um rascunho (revalida). |
-| `DELETE /schedules/{scheduleId}` | Exclui um rascunho. |
+| `DELETE /schedules/{scheduleId}` | Exclui um rascunho ou uma grade arquivada (a publicada precisa ser despublicada antes). |
 | `POST /schedules/{scheduleId}/submit` | Rascunho → Em validação (revalida). |
 | `POST /schedules/{scheduleId}/approve` | Em validação → Aprovada (revalida). |
 | `POST /schedules/{scheduleId}/reject` | Em validação ou Aprovada → Rascunho, com `reason`. |
 | `POST /schedules/{scheduleId}/publish` | Aprovada → Publicada: revalida, arquiva a versão publicada anterior do período e envia e-mail a cada professor com seus horários (`notification`). |
+| `POST /schedules/{scheduleId}/unpublish` | Publicada → Arquivada, com `reason`: os professores deixam de ver a grade. |
 | `POST /schedules/{scheduleId}/notify` | Reenvia os e-mails que falharam (ou todos, com `{"all": true}`). |
 
 ### Ciclo de vida da grade
 
 `Rascunho (DRAFT)` → `Em validação (IN_REVIEW)` → `Aprovada (APPROVED)` →
 `Publicada (PUBLISHED)` → `Arquivada (ARCHIVED)` quando uma nova versão do
-mesmo período é publicada. Em validação ou aprovada, a grade pode ser
+mesmo período é publicada ou quando a coordenação a despublica (com motivo).
+Rascunhos e grades arquivadas podem ser excluídos. Em validação ou aprovada, a grade pode ser
 devolvida ao rascunho com um motivo. Só rascunhos podem ser ajustados ou
 excluídos: a grade publicada nunca muda silenciosamente. Cada transição fica
 no `history` da grade e na auditoria.

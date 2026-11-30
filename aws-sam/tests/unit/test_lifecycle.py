@@ -58,3 +58,26 @@ def test_only_coordination_moves_the_lifecycle(api, catalog):
     sid = draft(api, catalog)["scheduleId"]
     for action in ("submit", "approve", "reject", "publish", "notify"):
         assert api("POST", f"/schedules/{sid}/{action}", email="ana.souza@classly.test")[0] in (403, 404)
+
+
+def test_unpublish_then_delete(api, catalog):
+    sid = draft(api, catalog)["scheduleId"]
+    for action in ("submit", "approve", "publish"):
+        api("POST", f"/schedules/{sid}/{action}")
+    assert api("DELETE", f"/schedules/{sid}")[0] == 409
+    assert api("POST", f"/schedules/{sid}/unpublish", {})[0] == 400
+    assert api("POST", f"/schedules/{sid}/unpublish", {"reason": "x"}, email="ana.souza@classly.test")[0] in (403, 404)
+    status, archived = api("POST", f"/schedules/{sid}/unpublish", {"reason": "Grade lançada por engano"})
+    assert status == 200 and archived["status"] == "ARCHIVED"
+    assert archived["history"][-1]["reason"] == "Grade lançada por engano"
+    assert api("GET", "/schedules", email="ana.souza@classly.test")[1] == []
+    assert api("POST", f"/schedules/{sid}/unpublish", {"reason": "de novo"})[0] == 409
+    assert api("DELETE", f"/schedules/{sid}")[0] == 204
+    assert api("GET", f"/schedules/{sid}")[0] == 404
+
+
+def test_schedule_in_review_cannot_be_deleted(api, catalog):
+    sid = draft(api, catalog)["scheduleId"]
+    api("POST", f"/schedules/{sid}/submit")
+    status, body = api("DELETE", f"/schedules/{sid}")
+    assert status == 409 and "rascunho" in body["message"]

@@ -449,10 +449,10 @@ def _conflicts(schedule):
 
 
 def _schedule_action(event, user, schedule, action):
-    """Ações do ciclo de vida: submit, approve, reject, publish e notify."""
+    """Ações do ciclo de vida: submit, approve, reject, publish, notify e unpublish."""
     table = _db().Table(TABLES["schedules"])
     expected = {"submit": ("DRAFT",), "approve": ("IN_REVIEW",), "reject": ("IN_REVIEW", "APPROVED"),
-                "publish": ("APPROVED",), "notify": ("PUBLISHED",)}[action]
+                "publish": ("APPROVED",), "notify": ("PUBLISHED",), "unpublish": ("PUBLISHED",)}[action]
     if schedule["status"] not in expected:
         allowed = " ou ".join(STATUS_NAMES[s] for s in expected)
         return _response(409, {"message": f"Esta ação exige uma grade em: {allowed}."})
@@ -482,6 +482,13 @@ def _schedule_action(event, user, schedule, action):
         _transition(schedule, user, "PUBLISHED")
         schedule["notification"] = _notify(schedule)
         _audit(user, "NOTIFICATION_SENT", "schedule", schedule["scheduleId"], schedule["notification"])
+    elif action == "unpublish":
+        # Retirar de publicação nunca é silencioso: exige motivo e fica no histórico.
+        reason = str(_body(event).get("reason", "")).strip()
+        if not reason:
+            raise ValueError("Informe o motivo para despublicar (reason).")
+        schedule.update({"unpublishedAt": _now(), "unpublishedBy": user["email"]})
+        _transition(schedule, user, "ARCHIVED", reason=reason)
     elif action == "notify":
         # Reenvia aos professores que falharam (ou a todos com {"all": true}).
         resend_all = _body(event).get("all") is True
@@ -618,7 +625,7 @@ COLLECTIONS = {
     "subjects": ("subjectId", ("code", "name", "weeklyHours")),
     "classes": ("classId", ("code", "term", "subjectId")),
 }
-SCHEDULE_ACTIONS = ("submit", "approve", "reject", "publish", "notify")
+SCHEDULE_ACTIONS = ("submit", "approve", "reject", "publish", "notify", "unpublish")
 
 
 def _route(event, method, parts):
@@ -822,13 +829,18 @@ def _route(event, method, parts):
             return _response(200, schedule)
         _require(user, "COORDINATOR")
         table = _db().Table(TABLES["schedules"])
-        if schedule["status"] != "DRAFT":
-            return _response(409, {"message": "Somente rascunhos podem ser alterados ou excluídos."})
         if method == "DELETE":
+            # Rascunhos e grades arquivadas podem ser excluídos; a publicada precisa ser despublicada antes.
+            if schedule["status"] == "PUBLISHED":
+                return _response(409, {"message": "Despublique a grade antes de excluí-la."})
+            if schedule["status"] not in ("DRAFT", "ARCHIVED"):
+                return _response(409, {"message": "Devolva a grade para rascunho antes de excluí-la."})
             table.delete_item(Key={"scheduleId": parts[1]})
             _audit(user, "DELETE", "schedule", parts[1], {"term": schedule["term"], "version": schedule.get("version")})
             return _response(204)
         if method == "PUT":
+            if schedule["status"] != "DRAFT":
+                return _response(409, {"message": "Somente rascunhos podem ser alterados."})
             # Ajuste manual do rascunho: a grade publicada nunca muda silenciosamente.
             allocations, errors = _validate_schedule({"term": schedule["term"], "allocations": _body(event).get("allocations")})
             if errors:
