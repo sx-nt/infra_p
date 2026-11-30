@@ -258,7 +258,9 @@ export default function Schedules({ user }) {
   const [message, setMessage] = useState({})
 
   if (!data) return error ? <Message>{error}</Message> : <Loading />
-  const [schedules, teachers, subjects, classes, qualifications = []] = data
+  const [allSchedules, teachers, subjects, classes, qualifications = []] = data
+  // A API devolve todas as grades à coordenação; na visão do professor, só as publicadas.
+  const schedules = isCoordinator ? allSchedules : allSchedules.filter((s) => s.status === 'PUBLISHED')
   const lookups = {
     teachers: byId(teachers, 'teacherId'),
     subjects: byId(subjects, 'subjectId'),

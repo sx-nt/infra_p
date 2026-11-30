@@ -3,6 +3,7 @@ import { api } from './api.js'
 import { getConfig, handleRedirect, getIdToken, loadConfig, login, logout } from './auth.js'
 import { Loading, Message } from './components.jsx'
 import { ROLE_NAME } from './labels.js'
+import { canViewAsTeacher, effectiveUser, loadViewAsTeacher, saveViewAsTeacher } from './viewMode.js'
 import Audit from './views/Audit.jsx'
 import Availability from './views/Availability.jsx'
 import Crud from './views/Crud.jsx'
@@ -102,6 +103,7 @@ function Login({ error }) {
 export default function App() {
   const [state, setState] = useState({ status: 'loading' })
   const [section, setSection] = useState(currentSection)
+  const [viewAsTeacher, setViewAsTeacher] = useState(loadViewAsTeacher)
 
   useEffect(() => {
     const onHash = () => setSection(currentSection())
@@ -133,7 +135,12 @@ export default function App() {
     )
   }
 
-  const { user } = state
+  const user = effectiveUser(state.user, viewAsTeacher)
+  const toggleView = () => {
+    saveViewAsTeacher(!viewAsTeacher)
+    setViewAsTeacher(!viewAsTeacher)
+    window.location.hash = '#/grades'
+  }
   const allowed = Object.entries(SECTIONS).filter(([, s]) => s.roles.includes(user.role))
   const active = allowed.find(([key]) => key === section) || allowed[0]
 
@@ -149,15 +156,20 @@ export default function App() {
         <div className="user">
           <span>
             {user.name}
-            <small>{ROLE_NAME[user.role]}</small>
+            <small>{viewAsTeacher && canViewAsTeacher(state.user) ? 'Visão do professor' : ROLE_NAME[user.role]}</small>
           </span>
+          {canViewAsTeacher(state.user) && (
+            <button type="button" onClick={toggleView}>
+              {viewAsTeacher ? 'Voltar à coordenação' : 'Ver como professor'}
+            </button>
+          )}
           {getConfig().auth && <button type="button" onClick={logout}>Sair</button>}
         </div>
       </header>
       <main className="content">
         {active ? (
           // A chave remonta a seção ao trocar de aba: cada cadastro tem seu próprio estado.
-          <div key={active[0]}>{active[1].render(user)}</div>
+          <div key={`${active[0]}-${user.role}`}>{active[1].render(user)}</div>
         ) : (
           <div className="card">
             <h2>Acesso aguardando liberação</h2>
