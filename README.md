@@ -104,6 +104,22 @@ na primeira vez (a maior parte é o CloudFront).
 - Ferramentas: `make install` instala AWS CLI, SAM CLI, Pulumi e uv. Também
   são necessários Node.js 22 e, para os testes de integração, Docker.
 
+#### No Windows
+
+Em um PowerShell, instale as ferramentas com o `winget` e reabra o terminal:
+
+```powershell
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS
+winget install Amazon.AWSCLI
+winget install Pulumi.Pulumi
+winget install astral-sh.uv
+```
+
+Depois configure as credenciais (`aws configure`, com as chaves do usuário
+IAM e região `sa-east-1`) e siga os mesmos comandos do passo 2 no PowerShell.
+O programa Pulumi funciona igual no Windows, no Linux e no macOS.
+
 ### 2. Implantar
 
 ```bash

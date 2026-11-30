@@ -9,6 +9,7 @@ do domínio e registros em uma zona Route 53 da equipe, delegada pelo professor.
 import json
 import mimetypes
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -614,10 +615,20 @@ functions = {
 # --- Publicação do frontend ---
 # O build roda a cada `pulumi up`/`preview`; config.json é gerado aqui com os
 # endereços reais do Cognito e substitui o arquivo de desenvolvimento local.
-subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=WEB_DIR, check=True)
-subprocess.run(["npm", "run", "build"], cwd=WEB_DIR, check=True)
+# No Windows o executável é npm.cmd; shutil.which encontra o certo em qualquer sistema.
+npm = shutil.which("npm")
+if not npm:
+    raise RuntimeError("Node.js 22 (npm) é necessário para compilar o frontend.")
+subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=WEB_DIR, check=True)
+subprocess.run([npm, "run", "build"], cwd=WEB_DIR, check=True)
 
-mimetypes.add_type("application/yaml", ".yaml")
+# Tipos fixos: no Windows o mimetypes lê o registro, que pode mapear .js para
+# text/plain, e o navegador recusaria os módulos do site.
+CONTENT_TYPES = {
+    ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
+    ".json": "application/json", ".yaml": "application/yaml", ".svg": "image/svg+xml",
+    ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain",
+}
 dist_dir = WEB_DIR / "dist"
 for file_path in sorted(dist_dir.rglob("*")):
     relative = file_path.relative_to(dist_dir).as_posix()
@@ -630,7 +641,9 @@ for file_path in sorted(dist_dir.rglob("*")):
         bucket=web_bucket.id,
         key=relative,
         source=pulumi.FileAsset(str(file_path)),
-        content_type=mimetypes.guess_type(file_path.name)[0] or "application/octet-stream",
+        content_type=CONTENT_TYPES.get(file_path.suffix.lower())
+        or mimetypes.guess_type(file_path.name)[0]
+        or "application/octet-stream",
         cache_control="public, max-age=31536000, immutable" if immutable else "no-cache",
     )
 

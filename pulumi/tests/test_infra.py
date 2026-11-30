@@ -165,6 +165,8 @@ def test_frontend_files_and_runtime_config_are_uploaded(stack):
     assets = [k for k in objects if k.startswith("assets/")]
     assert any(k.endswith(".js") for k in assets) and any(k.endswith(".css") for k in assets)
     assert all("immutable" in objects[k]["cacheControl"] for k in assets)
+    assert all(objects[k]["contentType"] == "text/javascript" for k in assets if k.endswith(".js"))
+    assert all(objects[k]["contentType"] == "text/css" for k in assets if k.endswith(".css"))
     assert objects["api-docs/openapi.yaml"]["contentType"] == "application/yaml"
     assert objects["api-docs/index.html"]["contentType"] == "text/html"
 
