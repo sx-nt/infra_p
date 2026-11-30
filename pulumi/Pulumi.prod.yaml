@@ -1,7 +1,7 @@
 config:
   aws:region: sa-east-1
   classly:domain: classly.negoci.online
-  classly:adminEmails: isadora.se02@aluno.ifsc.edu.br,isadorasoareseidt12@gmail.com
+  classly:adminEmails: isadora.se02@aluno.ifsc.edu.br,isadorasoareseidt12@gmail.com,etorresini@ifsc.edu.br,sant.ssa13@aluno.ifsc.edu.br
   classly:googleClientId: 206938298453-upsm5inq3fu5huncmps56lbmm6m7jm7u.apps.googleusercontent.com
   classly:googleClientSecret:
     secure: AAABAF2kWe/4oXbK0VJhiS6Kyj4mZ5RUhqqba3i+uPsZLkq4AqsuUBVIsdr2x35vyl0+WvDgXOdHRaghZGbya7oeaw==
