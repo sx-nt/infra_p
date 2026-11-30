@@ -45,3 +45,13 @@ def test_options_and_unknown_routes(api):
     assert api("OPTIONS", "/teachers", email=None)[0] == 204
     assert api("GET", "/nada")[0] == 404
     assert api("POST", "/teachers", "{quebrado")[0] == 400
+
+
+def test_teacher_email_must_be_unique(api):
+    assert api("POST", "/teachers", {"teacherId": "a", "name": "Ana", "email": "ana@classly.test"})[0] == 201
+    status, body = api("POST", "/teachers", {"teacherId": "b", "name": "Outra", "email": "ANA@classly.test"})
+    assert status == 409 and "Ana" in body["message"]
+    assert api("POST", "/teachers", {"teacherId": "b", "name": "Bia", "email": "bia@classly.test"})[0] == 201
+    assert api("PUT", "/teachers/b", {"name": "Bia", "email": "ana@classly.test"})[0] == 409
+    # Editar o próprio cadastro mantendo o e-mail continua permitido.
+    assert api("PUT", "/teachers/a", {"name": "Ana Souza", "email": "ana@classly.test"})[0] == 200

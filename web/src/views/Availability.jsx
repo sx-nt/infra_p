@@ -20,6 +20,7 @@ export default function Availability({ user }) {
   const [teacherId, setTeacherId] = useState(isCoordinator ? '' : user.teacherId)
   const [rows, setRows] = useState(null)
   const [message, setMessage] = useState({})
+  const [importing, setImporting] = useState(false)
 
   useEffect(() => {
     if (!teacherId) return
@@ -42,6 +43,7 @@ export default function Availability({ user }) {
   // Lê a agenda do Google (somente leitura) e importa compromissos semanais.
   const importGoogle = async () => {
     setMessage({})
+    setImporting(true)
     try {
       const accessToken = await requestCalendarToken(googleClientId)
       const result = await api(`/teachers/${teacherId}/availability/google`, { method: 'POST', body: { accessToken } })
@@ -49,8 +51,11 @@ export default function Availability({ user }) {
       setMessage({ ok: result.message })
     } catch (err) {
       setMessage({ error: err.message })
+    } finally {
+      setImporting(false)
     }
   }
+  const hasImported = rows?.some((row) => row.origin === 'GOOGLE')
 
   const save = async (event) => {
     event.preventDefault()
@@ -68,7 +73,8 @@ export default function Availability({ user }) {
         <h2>{isCoordinator ? 'Disponibilidade dos professores' : 'Minha disponibilidade'}</h2>
         <p className="muted">
           Horários bloqueados impedem a alocação de aulas. Horários disponíveis são preferidos pela geração
-          automática. Compromissos semanais podem ser importados do Google Calendar.
+          automática. Compromissos que se repetem toda semana nas suas agendas do Google podem ser importados
+          como bloqueios; eventos únicos não entram.
         </p>
       </header>
 
@@ -87,6 +93,8 @@ export default function Availability({ user }) {
       {teacherId && !rows && !message.error && <Loading />}
       {teacherId && rows && (
         <form className="card" onSubmit={save}>
+          <Message kind="success">{message.ok}</Message>
+          <Message>{message.error}</Message>
           {rows.length === 0 && <Empty>Nenhuma restrição informada.</Empty>}
           {rows.map((row, index) => (
             <div className="row-editor" key={index}>
@@ -116,7 +124,9 @@ export default function Availability({ user }) {
           <div className="actions">
             <button type="button" onClick={() => setRows([...rows, newRow()])}>Adicionar horário</button>
             {googleClientId && isOwnCalendar && (
-              <button type="button" onClick={importGoogle}>Importar do Google Calendar</button>
+              <button type="button" disabled={importing} onClick={importGoogle}>
+                {importing ? 'Importando…' : hasImported ? 'Importar novamente do Google Calendar' : 'Importar do Google Calendar'}
+              </button>
             )}
             <button type="submit" className="primary">Salvar</button>
           </div>
@@ -125,8 +135,6 @@ export default function Availability({ user }) {
               A importação do Google Calendar é feita pelo próprio professor, entrando com a conta dele.
             </p>
           )}
-          <Message kind="success">{message.ok}</Message>
-          <Message>{message.error}</Message>
         </form>
       )}
     </section>

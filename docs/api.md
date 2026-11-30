@@ -83,7 +83,7 @@ uma grade inválida retorna `422` com a lista `errors`.
 | `PUT /teachers/{teacherId}/subjects/{subjectId}` | Cria/atualiza habilitação (`enabled`, padrão `true`). |
 | `DELETE /teachers/{teacherId}/subjects/{subjectId}` | Remove habilitação. |
 | `GET /teachers/{teacherId}/availability` | Lista restrições do professor. |
-| `POST /teachers/{teacherId}/availability/google` | Importa do Google Calendar (`accessToken` com escopo `calendar.readonly`) os compromissos que se repetem nas próximas 4 semanas como bloqueios `origin: GOOGLE`, mantendo os manuais. O token não é guardado. |
+| `POST /teachers/{teacherId}/availability/google` | Importa do Google Calendar (`accessToken` com escopo `calendar.readonly`), em todas as agendas visíveis, os compromissos que se repetem nas próximas 4 semanas como bloqueios `origin: GOOGLE`, mantendo os manuais. O token não é guardado. |
 | `PUT /teachers/{teacherId}/availability` | Substitui a lista de horários: `{ "availability": [{"day":"MON","start":"08:00","end":"10:00","type":"BLOCKED","origin":"MANUAL"}] }`. `type` aceita `BLOCKED` ou `AVAILABLE`; a validação de grade considera bloqueios. |
 | `POST /schedules/validate` | Valida `allocations` sem salvar a grade. |
 | `POST /schedules/generate` | Gera uma proposta automática para o período (`term`; opcionais `days` e `slots`), com `allocations`, `unresolved` (turmas que não couberam) e `errors`. Não salva. |

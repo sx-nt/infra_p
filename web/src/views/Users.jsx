@@ -28,7 +28,8 @@ export default function Users({ user }) {
         <h2>Usuários</h2>
         <p className="muted">
           Contas criadas no login. Quem se cadastra com o e-mail de um professor já cadastrado recebe o perfil de
-          professor automaticamente; os demais aguardam liberação.
+          professor automaticamente; os demais aguardam liberação. A coordenação definida na configuração do
+          sistema (adminEmails) não pode ser alterada por aqui.
         </p>
       </header>
       <Message kind="success">{message.ok}</Message>
@@ -46,13 +47,19 @@ export default function Users({ user }) {
                 <td data-label="Professor">{teacherById[u.teacherId]?.name || '—'}</td>
                 <td data-label="Criado em">{formatDate(u.createdAt)}</td>
                 <td data-label="Perfil">
-                  <select
-                    value={u.role}
-                    disabled={u.userId === user.userId}
-                    onChange={(e) => changeRole(u, e.target.value)}
-                  >
-                    {Object.entries(ROLE_NAME).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
+                  {u.managedByConfig ? (
+                    <span title="Definido em adminEmails na configuração do sistema">
+                      Coordenação <small className="muted">(configuração)</small>
+                    </span>
+                  ) : (
+                    <select
+                      value={u.role}
+                      disabled={u.userId === user.userId}
+                      onChange={(e) => changeRole(u, e.target.value)}
+                    >
+                      {Object.entries(ROLE_NAME).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  )}
                 </td>
               </tr>
             ))}

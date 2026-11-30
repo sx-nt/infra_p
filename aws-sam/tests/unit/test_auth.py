@@ -85,3 +85,12 @@ def test_coordinator_changes_roles_but_not_own(api):
     _, me = api("GET", "/me")
     assert api("PUT", f"/users/{me['userId']}/role", {"role": "TEACHER"})[0] == 400
     assert api("PUT", f"/users/{stranger['userId']}/role", {"role": "ROOT"})[0] == 400
+
+
+def test_config_coordinators_cannot_have_role_changed(api, monkeypatch):
+    monkeypatch.setenv("ADMIN_EMAILS", "coordenacao@classly.test,outra.coord@classly.test")
+    _, other = api("GET", "/me", email="outra.coord@classly.test")
+    status, body = api("PUT", f"/users/{other['userId']}/role", {"role": "TEACHER"})
+    assert status == 409 and "adminEmails" in body["message"]
+    users = {u["email"]: u for u in api("GET", "/users")[1]}
+    assert users["outra.coord@classly.test"]["managedByConfig"] is True

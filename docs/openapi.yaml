@@ -82,6 +82,7 @@ paths:
         "200": { description: Usuário atualizado, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "E-mail da coordenação definido na configuração (adminEmails)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /teachers:
     get:
@@ -112,6 +113,7 @@ paths:
       responses:
         "200": { description: Atualizado, content: { application/json: { schema: { $ref: "#/components/schemas/Teacher" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
     delete:
       tags: [Estrutura curricular]
       summary: Remove professor (coordenação)
@@ -245,8 +247,10 @@ paths:
       summary: Importa compromissos semanais do Google Calendar
       description: |
         Recebe um token de acesso do Google com escopo `calendar.readonly`,
-        consulta os horários ocupados das próximas 4 semanas e transforma os que
-        se repetem em pelo menos 2 semanas em bloqueios (`origin: GOOGLE`).
+        consulta os horários ocupados das próximas 4 semanas em todas as agendas
+        visíveis do usuário e transforma os que se repetem em pelo menos 2
+        semanas em bloqueios (`origin: GOOGLE`). Eventos únicos e de dia inteiro
+        são contados em `summary`, mas não viram bloqueios.
         Restrições manuais são mantidas; o token não é armazenado. Só o
         próprio professor (conta vinculada ao `teacherId`) pode importar.
       requestBody:
@@ -267,6 +271,13 @@ paths:
                 type: object
                 properties:
                   imported: { type: integer }
+                  summary:
+                    type: object
+                    properties:
+                      found: { type: integer, description: Compromissos encontrados }
+                      recurring: { type: integer, description: Horários semanais importados }
+                      single: { type: integer, description: Eventos únicos ignorados }
+                      allDay: { type: integer, description: Eventos de dia inteiro ignorados }
                   message: { type: string }
                   availability: { type: array, items: { $ref: "#/components/schemas/Availability" } }
         "403": { description: "O teacherId não é o da conta logada", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
@@ -519,7 +530,8 @@ components:
         email: { type: string }
         name: { type: string }
         role: { $ref: "#/components/schemas/Role" }
-        teacherId: { type: string, description: Professor vinculado pelo e-mail }
+        teacherId: { type: string, description: Professor vinculado pelo e-mail (único entre professores) }
+        managedByConfig: { type: boolean, description: "Em GET /users: coordenação definida por adminEmails (perfil não editável)" }
         createdAt: { type: string, format: date-time }
     Teacher:
       type: object

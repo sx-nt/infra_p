@@ -112,13 +112,18 @@ def _get(table_name, key):
     return _db().Table(table_name).get_item(Key=key).get("Item")
 
 
-def _normalize(name, data):
+def _normalize(name, data, current_id=None):
     """Normaliza campos antes de gravar professores, disciplinas e turmas."""
     if name == "teachers":
         email = str(data.get("email", "")).strip().lower()
         if not EMAIL_RE.match(email):
             raise ValueError("email inválido.")
         data["email"] = email
+        # O e-mail vincula a conta ao professor: precisa ser único.
+        others = [t for t in _items(TABLES["teachers"], FilterExpression=Attr("email").eq(email))
+                  if t["teacherId"] != current_id]
+        if others:
+            raise DuplicateResourceError(f"Já existe um professor com o e-mail {email} ({others[0].get('name')}).")
     if name == "subjects":
         hours = data.get("weeklyHours")
         if not isinstance(hours, int) or isinstance(hours, bool) or hours <= 0:
@@ -581,7 +586,9 @@ def _route(event, method, parts):
 
     if parts == ["users"] and method == "GET":
         _require(user, "COORDINATOR")
-        return _response(200, sorted(_items(TABLES["users"]), key=lambda u: u.get("email", "")))
+        admins = _admin_emails()
+        users = [{**u, "managedByConfig": u.get("email") in admins} for u in _items(TABLES["users"])]
+        return _response(200, sorted(users, key=lambda u: u.get("email", "")))
 
     if parts == ["audit"] and method == "GET":
         _require(user, "COORDINATOR")
@@ -598,6 +605,9 @@ def _route(event, method, parts):
         target = table.get_item(Key={"userId": parts[1]}).get("Item")
         if not target:
             return _response(404, {"message": "Usuário não encontrado."})
+        if target.get("email") in _admin_emails():
+            # O perfil voltaria a ser Coordenação no próximo acesso: não deixa mudar.
+            return _response(409, {"message": "Este e-mail é da coordenação pela configuração do sistema (adminEmails); o perfil não pode ser alterado aqui."})
         previous = target["role"]
         target["role"] = role
         table.put_item(Item=target)
@@ -615,8 +625,8 @@ def _route(event, method, parts):
             _require(user, "COORDINATOR")
             data = _body(event)
             _required(data, *fields)
-            _normalize(parts[0], data)
             try:
+                _normalize(parts[0], data)
                 item = _create_entity(id_key, fields, data)
             except DuplicateResourceError as error:
                 return _response(409, {"message": str(error)})
@@ -643,7 +653,10 @@ def _route(event, method, parts):
         if method == "PUT":
             data = _body(event)
             _required(data, *fields)
-            _normalize(name, data)
+            try:
+                _normalize(name, data, current_id=parts[1])
+            except DuplicateResourceError as error:
+                return _response(409, {"message": str(error)})
             updated = {**{field: data[field] for field in fields}, id_key: parts[1]}
             table.put_item(Item=updated)
             _audit(user, "UPDATE", name, parts[1], {"before": existing, "after": updated})
@@ -698,17 +711,16 @@ def _route(event, method, parts):
             if not token:
                 raise ValueError("Campos obrigatórios: accessToken")
             try:
-                imported = google_calendar.weekly_restrictions(google_calendar.fetch_busy(token))
+                imported, summary = google_calendar.weekly_restrictions(google_calendar.fetch_busy(token))
             except google_calendar.CalendarError as error:
                 return _response(502, {"message": str(error)})
             # Mantém o que foi informado manualmente e substitui a importação anterior.
             manual = [e for e in current if e.get("origin", "MANUAL") != "GOOGLE"]
             normalized = _normalize_availability(teacher_id, manual + imported)
             _replace_availability(teacher_id, normalized)
-            _audit(user, "CALENDAR_SYNC", "availability", teacher_id, {"imported": len(imported)})
-            message = (f"{len(imported)} compromisso(s) semanal(is) importado(s) do Google Calendar."
-                       if imported else "Nenhum compromisso semanal recorrente encontrado nas próximas 4 semanas.")
-            return _response(200, {"teacherId": teacher_id, "imported": len(imported),
+            _audit(user, "CALENDAR_SYNC", "availability", teacher_id, {"imported": len(imported), **summary})
+            message = google_calendar.describe(summary)
+            return _response(200, {"teacherId": teacher_id, "imported": len(imported), "summary": summary,
                                    "message": message, "availability": normalized})
 
     if parts == ["schedules"] and method == "GET":
