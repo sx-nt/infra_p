@@ -50,7 +50,7 @@ def sam_routes():
     return {
         f"{e['Properties']['Method'].upper()} {e['Properties']['Path']}"
         for r in template["Resources"].values() if r["Type"] == "AWS::Serverless::Function"
-        for e in r["Properties"].get("Events", {}).values()
+        for e in r["Properties"].get("Events", {}).values() if e["Type"] == "Api"
     }
 
 
@@ -88,10 +88,10 @@ def test_jwt_authorizer_trusts_only_the_user_pool_client(stack):
 
 def test_lambdas_use_python_and_shared_code(stack):
     functions = {f["name"]: f["inputs"] for f in of_type(stack, "aws:lambda/function:Function")}
-    assert len(functions) == 9
+    assert len(functions) == 10
     for name, fn in functions.items():
         assert fn["runtime"] == "python3.12"
-        if name != "classly-login-audit":
+        if name not in ("classly-login-audit",):
             assert fn["environment"]["variables"]["ADMIN_EMAILS"] == "coordenacao@classly.test"
             assert fn["environment"]["variables"]["AUDIT_TABLE"] == "classly-audit"
 
@@ -124,6 +124,9 @@ def test_lambda_permissions_are_scoped_to_tables(stack):
         for statement in document["Statement"]:
             if statement["Action"] == "ses:SendEmail":
                 assert policy["name"] == "classly-schedules-ses"
+                continue
+            if policy["name"].endswith("-ssm"):
+                assert statement["Resource"].endswith(f":parameter/classly/{stack}/*")
                 continue
             assert all(arn.startswith("arn:aws:mock:::classly-") for arn in statement["Resource"])
 
@@ -219,3 +222,14 @@ def test_prod_zone_is_protected_against_replacement():
     source = (HERE.parent / "__main__.py").read_text()
     zone_block = source[source.index('aws.route53.Zone('):source.index("def dns_record")]
     assert "protect=True" in zone_block
+
+
+def test_calendar_sync_runs_hourly_with_ssm_access(stack):
+    rule = one(stack, "aws:cloudwatch/eventRule:EventRule")
+    assert rule["scheduleExpression"] == "rate(1 hour)"
+    target = one(stack, "aws:cloudwatch/eventTarget:EventTarget")
+    assert target["arn"] == "arn:aws:mock:::classly-calendar-sync"
+    ssm = {p["name"]: json.loads(p["inputs"]["policy"]) for p in of_type(stack, "aws:iam/rolePolicy:RolePolicy") if p["name"].endswith("-ssm")}
+    assert set(ssm) == {"classly-availability-ssm", "classly-calendar-sync-ssm"}
+    resource = ssm["classly-availability-ssm"]["Statement"][0]["Resource"]
+    assert resource.endswith(f":parameter/classly/{stack}/*")

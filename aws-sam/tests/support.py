@@ -11,6 +11,7 @@ TABLE_KEYS = {
     "SchedulesTable": ["scheduleId"],
     "UsersTable": ["userId"],
     "AuditTable": ["auditId"],
+    "CalendarTable": ["teacherId"],
 }
 
 COORDINATOR = "coordenacao@classly.test"

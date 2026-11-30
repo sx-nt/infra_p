@@ -18,6 +18,10 @@ Globals:
         SCHEDULES_TABLE: !Ref SchedulesTable
         USERS_TABLE: !Ref UsersTable
         AUDIT_TABLE: !Ref AuditTable
+        CALENDAR_TABLE: !Ref CalendarTable
+        GOOGLE_CLIENT_ID: ''
+        GOOGLE_CLIENT_SECRET_PARAM: ''
+        GOOGLE_TOKENS_PREFIX: /classly/local/google-tokens
         LOCAL_DEV_USER: ''
         ADMIN_EMAILS: ''
         SENDER_EMAIL: ''
@@ -179,6 +183,14 @@ Resources:
             TableName: !Ref UsersTable
         - DynamoDBCrudPolicy:
             TableName: !Ref AuditTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CalendarTable
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: /classly
+        - Statement:
+            - Effect: Allow
+              Action: [ssm:PutParameter, ssm:DeleteParameter]
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/classly/*
       Events:
         TeacherAvailability:
           Type: Api
@@ -191,7 +203,7 @@ Resources:
           Properties:
             RestApiId: !Ref ClasslyApi
             Path: /teachers/{teacherId}/availability/google
-            Method: post
+            Method: any
 
   SchedulesFunction:
     Type: AWS::Serverless::Function
@@ -319,6 +331,27 @@ Resources:
             Path: /audit
             Method: get
 
+  CalendarSyncFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: calendar_sync.handler.handler
+      Timeout: 120
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CalendarTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AvailabilityTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditTable
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: /classly
+      Events:
+        Hourly:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+
   HealthFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -434,6 +467,18 @@ Resources:
           AttributeType: S
       KeySchema:
         - AttributeName: auditId
+          KeyType: HASH
+
+  CalendarTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: CalendarTable
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: teacherId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: teacherId
           KeyType: HASH
 
 Outputs:

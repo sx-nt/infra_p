@@ -242,46 +242,53 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
   /teachers/{teacherId}/availability/google:
     parameters: [{ $ref: "#/components/parameters/teacherId" }]
+    get:
+      tags: [Disponibilidade]
+      summary: Situação da agenda do Google conectada (só o próprio professor)
+      responses:
+        "200": { description: Situação, content: { application/json: { schema: { $ref: "#/components/schemas/CalendarLink" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
     post:
       tags: [Disponibilidade]
-      summary: Importa compromissos semanais do Google Calendar
+      summary: Conecta (com `code`) ou sincroniza agora (sem `code`) a agenda do Google
       description: |
-        Recebe um token de acesso do Google com escopo `calendar.readonly`,
-        consulta os horários ocupados das próximas 4 semanas em todas as agendas
-        visíveis do usuário e transforma os que se repetem em pelo menos 2
-        semanas em bloqueios (`origin: GOOGLE`). Eventos únicos e de dia inteiro
-        são contados em `summary`, mas não viram bloqueios.
-        Restrições manuais são mantidas; o token não é armazenado. Só o
-        próprio professor (conta vinculada ao `teacherId`) pode importar.
+        Com `code` (fluxo de código do Google Identity Services, `redirect_uri=postmessage`),
+        troca o código por uma autorização de longo prazo, guardada criptografada no
+        SSM Parameter Store, e sincroniza. Sem `code`, sincroniza com a autorização
+        guardada. A sincronização lê os eventos das próximas 4 semanas em todas as
+        agendas visíveis: séries que se repetem toda semana (RRULE WEEKLY/DAILY) e
+        horários repetidos em 2 semanas viram bloqueios (`origin: GOOGLE`); eventos
+        únicos e de dia inteiro aparecem em `details`, mas não bloqueiam. As agendas
+        conectadas também são sincronizadas automaticamente de hora em hora.
       requestBody:
-        required: true
         content:
           application/json:
             schema:
               type: object
-              required: [accessToken]
               properties:
-                accessToken: { type: string }
+                code: { type: string, description: Código de autorização do Google (só na conexão) }
       responses:
         "200":
-          description: Importação concluída
+          description: Sincronização concluída
           content:
             application/json:
               schema:
                 type: object
                 properties:
+                  status: { type: string, enum: [CONNECTED] }
                   imported: { type: integer }
-                  summary:
-                    type: object
-                    properties:
-                      found: { type: integer, description: Compromissos encontrados }
-                      recurring: { type: integer, description: Horários semanais importados }
-                      single: { type: integer, description: Eventos únicos ignorados }
-                      allDay: { type: integer, description: Eventos de dia inteiro ignorados }
+                  summary: { $ref: "#/components/schemas/CalendarSummary" }
+                  details: { type: array, items: { $ref: "#/components/schemas/CalendarDetail" } }
                   message: { type: string }
                   availability: { type: array, items: { $ref: "#/components/schemas/Availability" } }
-        "403": { description: "O teacherId não é o da conta logada", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
-        "502": { description: Falha ou autorização expirada no Google Calendar, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: "Autorização vencida ou revogada: reconectar", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "502": { description: Falha no Google Calendar ou integração não configurada, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    delete:
+      tags: [Disponibilidade]
+      summary: Desconecta a agenda (revoga e apaga a autorização guardada)
+      responses:
+        "200": { description: Desconectada, content: { application/json: { schema: { $ref: "#/components/schemas/CalendarLink" } } } }
 
   /schedules:
     get:
@@ -626,6 +633,31 @@ components:
             sent: { type: integer }
             failed: { type: array, items: { type: object, properties: { teacherId: { type: string }, reason: { type: string } } } }
             skipped: { type: string }
+    CalendarSummary:
+      type: object
+      properties:
+        found: { type: integer, description: Compromissos encontrados }
+        recurring: { type: integer, description: Horários semanais que viraram bloqueio }
+        single: { type: integer, description: Eventos únicos (não bloqueiam) }
+        allDay: { type: integer, description: Eventos de dia inteiro (não bloqueiam) }
+    CalendarDetail:
+      type: object
+      properties:
+        title: { type: string }
+        day: { $ref: "#/components/schemas/Weekday" }
+        start: { type: string }
+        end: { type: string }
+        status: { type: string, enum: [IMPORTED, SINGLE, ALL_DAY] }
+    CalendarLink:
+      type: object
+      properties:
+        teacherId: { type: string }
+        status: { type: string, enum: [CONNECTED, EXPIRED, DISCONNECTED] }
+        connectedAt: { type: string, format: date-time }
+        lastSyncAt: { type: string, format: date-time }
+        lastMessage: { type: string }
+        lastSummary: { $ref: "#/components/schemas/CalendarSummary" }
+        lastDetails: { type: array, items: { $ref: "#/components/schemas/CalendarDetail" } }
     AuditEntry:
       type: object
       properties:

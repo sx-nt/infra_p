@@ -59,6 +59,7 @@ TABLE_KEYS = {
     "schedules": ("scheduleId", None),
     "users": ("userId", None),
     "audit": ("auditId", None),
+    "calendar": ("teacherId", None),
 }
 
 tables = {}
@@ -296,8 +297,8 @@ DYNAMODB_ACTIONS = [
 ]
 
 
-def lambda_function(name, handler, table_names, environment, send_email=False):
-    """Função com papel próprio (menor privilégio): logs, tabelas e, se preciso, SES."""
+def lambda_function(name, handler, table_names, environment, send_email=False, ssm_access=False, timeout=20):
+    """Função com papel próprio (menor privilégio): logs, tabelas e, se preciso, SES e SSM."""
     role = aws.iam.Role(f"{name}-role", assume_role_policy=LAMBDA_ASSUME_ROLE, tags=tags)
     aws.iam.RolePolicyAttachment(
         f"{name}-logs",
@@ -331,6 +332,23 @@ def lambda_function(name, handler, table_names, environment, send_email=False):
             ),
         )
 
+    if ssm_access:
+        # Autorizações do Google (SecureString) e o segredo do cliente OAuth deste stack.
+        aws.iam.RolePolicy(
+            f"{name}-ssm",
+            role=role.id,
+            policy=json.dumps(
+                {
+                    "Version": "2012-10-17",
+                    "Statement": [{
+                        "Effect": "Allow",
+                        "Action": ["ssm:GetParameter", "ssm:PutParameter", "ssm:DeleteParameter"],
+                        "Resource": f"arn:aws:ssm:{region}:{account_id}:parameter/classly/{stack}/*",
+                    }],
+                }
+            ),
+        )
+
     log_group = aws.cloudwatch.LogGroup(
         f"{name}-log-group", retention_in_days=LOG_RETENTION_DAYS, tags=tags
     )
@@ -340,7 +358,7 @@ def lambda_function(name, handler, table_names, environment, send_email=False):
         runtime=aws.lambda_.Runtime.PYTHON3D12,
         handler=handler,
         code=pulumi.FileArchive(str(FUNCTIONS_DIR)),
-        timeout=20,
+        timeout=timeout,
         memory_size=256,
         environment=environment,
         logging_config=aws.lambda_.FunctionLoggingConfigArgs(
@@ -510,17 +528,32 @@ elif config.get("senderEmail"):
     aws.sesv2.EmailIdentity("classly-email", email_identity=config.get("senderEmail"), tags=tags)
     sender_email = config.get("senderEmail")
 
+# Segredo do cliente OAuth do Google, criptografado no SSM (lido pelas funções).
+google_secret_parameter = ""
+if google_client_id and google_client_secret:
+    google_secret_parameter = f"/classly/{stack}/google-client-secret"
+    aws.ssm.Parameter(
+        "classly-google-client-secret",
+        name=google_secret_parameter,
+        type="SecureString",
+        value=google_client_secret,
+        tags=tags,
+    )
+
 function_env = aws.lambda_.FunctionEnvironmentArgs(
     variables={
         **{f"{name.upper()}_TABLE": table.name for name, table in tables.items()},
         "ADMIN_EMAILS": config.require("adminEmails"),
         "SENDER_EMAIL": sender_email or "",
         "APP_URL": app_url,
+        "GOOGLE_CLIENT_ID": google_client_id or "",
+        "GOOGLE_CLIENT_SECRET_PARAM": google_secret_parameter,
+        "GOOGLE_TOKENS_PREFIX": f"/classly/{stack}/google-tokens",
     }
 )
 
 
-def api_function(name, handler, routes, table_names=(), public=False, send_email=False):
+def api_function(name, handler, routes, table_names=(), public=False, send_email=False, ssm_access=False):
     """Cria a função e liga suas rotas à API.
 
     Toda rota protegida consulta o perfil do usuário (tabela users), o vínculo
@@ -528,7 +561,7 @@ def api_function(name, handler, routes, table_names=(), public=False, send_email
     """
     if not public:
         table_names = sorted(set(table_names) | {"users", "teachers", "audit"})
-    fn = lambda_function(name, handler, table_names, function_env, send_email)
+    fn = lambda_function(name, handler, table_names, function_env, send_email, ssm_access)
 
     integration = aws.apigatewayv2.Integration(
         f"{name}-integration",
@@ -587,8 +620,9 @@ functions = {
     "availability": api_function(
         "classly-availability",
         "availability.handler.handler",
-        ["ANY /teachers/{teacherId}/availability", "POST /teachers/{teacherId}/availability/google"],
-        ["availability"],
+        ["ANY /teachers/{teacherId}/availability", "ANY /teachers/{teacherId}/availability/google"],
+        ["availability", "calendar"],
+        ssm_access=True,
     ),
     "schedules": api_function(
         "classly-schedules",
@@ -611,6 +645,32 @@ functions = {
     ),
     "health": api_function("classly-health", "health.handler.handler", ["GET /health"], public=True),
 }
+
+# --- Sincronização automática do Google Calendar (de hora em hora) ---
+calendar_sync_fn = lambda_function(
+    "classly-calendar-sync",
+    "calendar_sync.handler.handler",
+    ["calendar", "availability", "audit"],
+    function_env,
+    ssm_access=True,
+    timeout=120,
+)
+calendar_sync_rule = aws.cloudwatch.EventRule(
+    "classly-calendar-sync-hourly",
+    schedule_expression="rate(1 hour)",
+    description="Sincroniza as agendas do Google conectadas pelos professores",
+    tags=tags,
+)
+aws.cloudwatch.EventTarget(
+    "classly-calendar-sync-target", rule=calendar_sync_rule.name, arn=calendar_sync_fn.arn
+)
+aws.lambda_.Permission(
+    "classly-calendar-sync-permission",
+    function=calendar_sync_fn.name,
+    action="lambda:InvokeFunction",
+    principal="events.amazonaws.com",
+    source_arn=calendar_sync_rule.arn,
+)
 
 # --- Publicação do frontend ---
 # O build roda a cada `pulumi up`/`preview`; config.json é gerado aqui com os

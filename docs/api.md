@@ -32,6 +32,7 @@ têm prefixo de estágio (estágio `$default`).
 | `QualificationsTable` | `teacherId` | `subjectId` | Habilitação do professor para lecionar a disciplina. |
 | `AvailabilityTable` | `teacherId` | `availabilityId` | Intervalos semanais disponíveis ou bloqueados. `origin` pode ser `MANUAL` ou `GOOGLE`. |
 | `SchedulesTable` | `scheduleId` | — | Grade versionada por período: alocações, estado, histórico de transições, aprovação, publicação e resultado das notificações. |
+| `CalendarTable` | `teacherId` | — | Conexão do professor com o Google Calendar: situação, última sincronização e resumo. O token fica no SSM Parameter Store (SecureString), não na tabela. |
 | `UsersTable` | `userId` | — | Usuário do Cognito (`sub`): e-mail, nome, perfil (`COORDINATOR`, `TEACHER`, `PENDING`) e professor vinculado. |
 | `AuditTable` | `auditId` | — | Registro de operações críticas: quando, quem, ação, entidade e detalhes. O `auditId` começa pelo horário (microssegundos), o que ordena os registros. |
 
@@ -83,7 +84,7 @@ uma grade inválida retorna `422` com a lista `errors`.
 | `PUT /teachers/{teacherId}/subjects/{subjectId}` | Cria/atualiza habilitação (`enabled`, padrão `true`). |
 | `DELETE /teachers/{teacherId}/subjects/{subjectId}` | Remove habilitação. |
 | `GET /teachers/{teacherId}/availability` | Lista restrições do professor. |
-| `POST /teachers/{teacherId}/availability/google` | Importa do Google Calendar (`accessToken` com escopo `calendar.readonly`), em todas as agendas visíveis, os compromissos que se repetem nas próximas 4 semanas como bloqueios `origin: GOOGLE`, mantendo os manuais. O token não é guardado. |
+| `GET`, `POST` e `DELETE /teachers/{teacherId}/availability/google` | Agenda do Google do próprio professor: situação, conectar (`code`) ou sincronizar agora, e desconectar. A autorização fica criptografada no SSM e a agenda é sincronizada sozinha de hora em hora; séries semanais viram bloqueios `origin: GOOGLE`, eventos únicos e de dia inteiro não. |
 | `PUT /teachers/{teacherId}/availability` | Substitui a lista de horários: `{ "availability": [{"day":"MON","start":"08:00","end":"10:00","type":"BLOCKED","origin":"MANUAL"}] }`. `type` aceita `BLOCKED` ou `AVAILABLE`; a validação de grade considera bloqueios. |
 | `POST /schedules/validate` | Valida `allocations` sem salvar a grade. |
 | `POST /schedules/generate` | Gera uma proposta automática para o período (`term`; opcionais `days` e `slots`), com `allocations`, `unresolved` (turmas que não couberam) e `errors`. Não salva. |

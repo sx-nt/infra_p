@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { getConfig } from '../auth.js'
-import { requestCalendarToken } from '../google.js'
 import { Empty, Field, Loading, Message } from '../components.jsx'
 import { useResources } from '../hooks.js'
 import { DAYS } from '../labels.js'
+import GoogleCalendar from './GoogleCalendar.jsx'
 
 const newRow = () => ({ day: 'MON', start: '08:00', end: '10:00', type: 'BLOCKED', origin: 'MANUAL' })
 
@@ -20,7 +20,6 @@ export default function Availability({ user }) {
   const [teacherId, setTeacherId] = useState(isCoordinator ? '' : user.teacherId)
   const [rows, setRows] = useState(null)
   const [message, setMessage] = useState({})
-  const [importing, setImporting] = useState(false)
 
   useEffect(() => {
     if (!teacherId) return
@@ -36,26 +35,8 @@ export default function Availability({ user }) {
 
   const update = (index, field, value) => setRows(rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)))
 
-  const googleClientId = getConfig()?.googleClientId
-  // A importação lê a agenda Google de quem está logado: só faz sentido no próprio cadastro.
-  const isOwnCalendar = teacherId === user.teacherId
-
-  // Lê a agenda do Google (somente leitura) e importa compromissos semanais.
-  const importGoogle = async () => {
-    setMessage({})
-    setImporting(true)
-    try {
-      const accessToken = await requestCalendarToken(googleClientId)
-      const result = await api(`/teachers/${teacherId}/availability/google`, { method: 'POST', body: { accessToken } })
-      setRows(sortRows(result.availability))
-      setMessage({ ok: result.message })
-    } catch (err) {
-      setMessage({ error: err.message })
-    } finally {
-      setImporting(false)
-    }
-  }
-  const hasImported = rows?.some((row) => row.origin === 'GOOGLE')
+  // A agenda do Google é sempre a de quem está logado: só na visão do professor.
+  const googleClientId = !isCoordinator && getConfig()?.googleClientId
 
   const save = async (event) => {
     event.preventDefault()
@@ -73,8 +54,10 @@ export default function Availability({ user }) {
         <h2>{isCoordinator ? 'Disponibilidade dos professores' : 'Minha disponibilidade'}</h2>
         <p className="muted">
           Horários bloqueados impedem a alocação de aulas. Horários disponíveis são preferidos pela geração
-          automática. Compromissos que se repetem toda semana nas suas agendas do Google podem ser importados
-          como bloqueios; eventos únicos não entram.
+          automática.{' '}
+          {isCoordinator
+            ? 'Cada professor pode conectar a própria agenda do Google na tela de professor.'
+            : 'Compromissos que se repetem toda semana na sua agenda do Google viram bloqueios automaticamente.'}
         </p>
       </header>
 
@@ -88,6 +71,10 @@ export default function Availability({ user }) {
             </select>
           </Field>
         </div>
+      )}
+
+      {googleClientId && teacherId && (
+        <GoogleCalendar teacherId={teacherId} clientId={googleClientId} onSynced={(items) => setRows(sortRows(items))} />
       )}
 
       {teacherId && !rows && !message.error && <Loading />}
@@ -123,18 +110,8 @@ export default function Availability({ user }) {
           ))}
           <div className="actions">
             <button type="button" onClick={() => setRows([...rows, newRow()])}>Adicionar horário</button>
-            {googleClientId && isOwnCalendar && (
-              <button type="button" disabled={importing} onClick={importGoogle}>
-                {importing ? 'Importando…' : hasImported ? 'Importar novamente do Google Calendar' : 'Importar do Google Calendar'}
-              </button>
-            )}
             <button type="submit" className="primary">Salvar</button>
           </div>
-          {googleClientId && !isOwnCalendar && (
-            <p className="muted small">
-              A importação do Google Calendar é feita pelo próprio professor, entrando com a conta dele.
-            </p>
-          )}
         </form>
       )}
     </section>

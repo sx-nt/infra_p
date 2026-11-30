@@ -14,6 +14,6 @@ os.environ.update(
     AWS_REGION="us-east-1",
     AWS_DEFAULT_REGION="us-east-1",
 )
-for name in ("LOCAL_DEV_USER", "SENDER_EMAIL", "APP_URL"):
+for name in ("LOCAL_DEV_USER", "SENDER_EMAIL", "APP_URL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET_PARAM"):
     os.environ.pop(name, None)
 os.environ["ADMIN_EMAILS"] = "coordenacao@classly.test"

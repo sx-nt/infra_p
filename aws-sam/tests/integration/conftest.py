@@ -29,6 +29,8 @@ def _routes():
         module_name, function_name = resource["Properties"]["Handler"].rsplit(".", 1)
         handler = getattr(importlib.import_module(module_name), function_name)
         for event in resource["Properties"].get("Events", {}).values():
+            if event["Type"] != "Api":
+                continue
             props = event["Properties"]
             pattern = "^" + re.sub(r"\{[^/]+\}", "[^/]+", props["Path"]) + "$"
             routes.append((props["Method"].upper(), re.compile(pattern), handler))

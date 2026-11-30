@@ -1,5 +1,6 @@
-// Autorização de leitura do Google Calendar com o Google Identity Services.
-// O token obtido é enviado uma vez ao backend, que consulta a agenda.
+// Conexão com o Google Calendar pelo Google Identity Services (fluxo de código).
+// O código é trocado no backend por uma autorização de longo prazo, que permite
+// sincronizar a agenda sozinho de hora em hora.
 
 const SCRIPT_URL = 'https://accounts.google.com/gsi/client'
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
@@ -22,18 +23,21 @@ function loadScript() {
   return loading
 }
 
-export async function requestCalendarToken(clientId) {
+export async function requestCalendarCode(clientId) {
   await loadScript()
   return new Promise((resolve, reject) => {
-    const client = window.google.accounts.oauth2.initTokenClient({
+    const client = window.google.accounts.oauth2.initCodeClient({
       client_id: clientId,
       scope: SCOPE,
+      ux_mode: 'popup',
+      // Garante a autorização de longo prazo mesmo se a conta já tiver autorizado antes.
+      prompt: 'consent',
       callback: (response) =>
-        response.error
+        response.error || !response.code
           ? reject(new Error('A leitura da agenda não foi autorizada.'))
-          : resolve(response.access_token),
+          : resolve(response.code),
       error_callback: () => reject(new Error('A autorização do Google foi cancelada.')),
     })
-    client.requestAccessToken()
+    client.requestCode()
   })
 }

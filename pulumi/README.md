@@ -9,7 +9,8 @@ SAM + DynamoDB Local; o frontend é o build de [`web/`](../web).
 
 | Recurso | dev | prod |
 | --- | --- | --- |
-| DynamoDB: 8 tabelas sob demanda (professores, disciplinas, turmas, habilitações, disponibilidades, grades, usuários, auditoria) | ✓ | ✓ (com point-in-time recovery) |
+| DynamoDB: 9 tabelas sob demanda (professores, disciplinas, turmas, habilitações, disponibilidades, grades, usuários, auditoria, conexões com o Google Calendar) | ✓ | ✓ (com point-in-time recovery) |
+| Sincronização do Google Calendar: Lambda agendada de hora em hora (EventBridge); autorizações e segredo do cliente OAuth no SSM Parameter Store (SecureString) | ✓ | ✓ |
 | Lambda: uma função por domínio, com papel IAM próprio restrito às tabelas que usa | ✓ | ✓ |
 | CloudWatch Logs: um grupo por função e o log de acesso da API (inclui requisições recusadas pelo autorizador), retenção de 14 dias | ✓ | ✓ |
 | Lambda de auditoria de login (gatilho de geração de token do Cognito, chamado também nos logins com Google) | ✓ | ✓ |
@@ -130,6 +131,9 @@ Saídas: `url` (endereço HTTPS público), `login_url`, `user_pool_id`,
   em `sa-east-1`.
 - O Cognito envia os e-mails de verificação pelo remetente padrão da AWS
   (limite de 50 por dia), suficiente para o volume do projeto.
+- Enquanto o app do Google estiver em modo de teste, a autorização de
+  sincronização do Google Calendar vence a cada 7 dias; a tela avisa para
+  reconectar. Publicar o app no Google (com verificação) remove esse limite.
 - Enquanto a conta SES estiver em sandbox, só são entregues e-mails para
   endereços verificados no SES. Para notificar qualquer professor, solicite
   acesso de produção no console do SES.

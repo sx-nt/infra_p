@@ -59,6 +59,7 @@ services:
         create_table SchedulesTable scheduleId
         create_table UsersTable userId
         create_table AuditTable auditId
+        create_table CalendarTable teacherId
         echo "ALL TABLES READY"
     networks: [sam-local]
 

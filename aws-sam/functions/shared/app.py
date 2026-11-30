@@ -23,6 +23,7 @@ TABLES = {
     "schedules": os.environ.get("SCHEDULES_TABLE", "SchedulesTable"),
     "users": os.environ.get("USERS_TABLE", "UsersTable"),
     "audit": os.environ.get("AUDIT_TABLE", "AuditTable"),
+    "calendar": os.environ.get("CALENDAR_TABLE", "CalendarTable"),
 }
 
 WEEKDAYS = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"}
@@ -565,6 +566,51 @@ def _replace_availability(teacher_id, normalized):
             batch.put_item(Item=item)
 
 
+# --- Google Calendar ---
+
+def _calendar_status(teacher_id, status, message, **fields):
+    table = _db().Table(TABLES["calendar"])
+    link = table.get_item(Key={"teacherId": teacher_id}).get("Item")
+    if link:
+        link.update({"status": status, "lastMessage": message, **fields})
+        table.put_item(Item=link)
+
+
+def _sync_calendar(teacher_id, user, source):
+    """Lê a agenda conectada e substitui os bloqueios vindos do Google."""
+    token = google_calendar.access_token(google_calendar.load_refresh_token(teacher_id))
+    restrictions, summary, details = google_calendar.analyze(google_calendar.fetch_events(token))
+    current = _db().Table(TABLES["availability"]).query(KeyConditionExpression=Key("teacherId").eq(teacher_id)).get("Items", [])
+    # Mantém o que foi informado manualmente e substitui a importação anterior.
+    manual = [e for e in current if e.get("origin", "MANUAL") != "GOOGLE"]
+    normalized = _normalize_availability(teacher_id, manual + restrictions)
+    _replace_availability(teacher_id, normalized)
+    message = google_calendar.describe(summary)
+    _calendar_status(teacher_id, "CONNECTED", message, lastSyncAt=_now(), lastSummary=summary, lastDetails=details)
+    _audit(user, "CALENDAR_SYNC", "availability", teacher_id, {"source": source, **summary})
+    return {"teacherId": teacher_id, "status": "CONNECTED", "imported": len(restrictions), "summary": summary,
+            "details": details, "message": message, "lastSyncAt": _now(), "availability": normalized}
+
+
+def calendar_sync_handler(event, context):
+    """Agendamento (EventBridge): sincroniza de hora em hora todas as agendas conectadas."""
+    synced = expired = failed = 0
+    for link in _items(TABLES["calendar"], FilterExpression=Attr("status").eq("CONNECTED")):
+        system = {"userId": "system", "email": "sincronização automática"}
+        try:
+            _sync_calendar(link["teacherId"], system, source="auto")
+            synced += 1
+        except google_calendar.AuthorizationExpired as error:
+            _calendar_status(link["teacherId"], "EXPIRED", str(error))
+            expired += 1
+        except Exception as error:  # noqa: BLE001 - uma agenda com erro não para as outras
+            _calendar_status(link["teacherId"], "CONNECTED", f"Falha na última sincronização: {error}")
+            failed += 1
+    result = {"synced": synced, "expired": expired, "failed": failed}
+    print(json.dumps({"event": "calendar_sync", **result}))
+    return result
+
+
 # --- Roteamento ---
 
 COLLECTIONS = {
@@ -703,25 +749,34 @@ def _route(event, method, parts):
             _replace_availability(teacher_id, normalized)
             _audit(user, "UPDATE", "availability", teacher_id, {"entries": len(normalized)})
             return _response(200, {"teacherId": teacher_id, "availability": normalized})
-        if parts[3:] == ["google"] and method == "POST":
-            # O token é da agenda de quem está logado: só pode alimentar o próprio cadastro.
+        if parts[3:] == ["google"]:
+            # A agenda é sempre a de quem está logado: só alimenta o próprio cadastro.
             if user.get("teacherId") != teacher_id:
-                return _response(403, {"message": "Cada professor importa a própria agenda, entrando com a própria conta."})
-            token = _body(event).get("accessToken")
-            if not token:
-                raise ValueError("Campos obrigatórios: accessToken")
-            try:
-                imported, summary = google_calendar.weekly_restrictions(google_calendar.fetch_busy(token))
-            except google_calendar.CalendarError as error:
-                return _response(502, {"message": str(error)})
-            # Mantém o que foi informado manualmente e substitui a importação anterior.
-            manual = [e for e in current if e.get("origin", "MANUAL") != "GOOGLE"]
-            normalized = _normalize_availability(teacher_id, manual + imported)
-            _replace_availability(teacher_id, normalized)
-            _audit(user, "CALENDAR_SYNC", "availability", teacher_id, {"imported": len(imported), **summary})
-            message = google_calendar.describe(summary)
-            return _response(200, {"teacherId": teacher_id, "imported": len(imported), "summary": summary,
-                                   "message": message, "availability": normalized})
+                return _response(403, {"message": "Cada professor conecta a própria agenda, entrando com a própria conta."})
+            links = _db().Table(TABLES["calendar"])
+            if method == "GET":
+                link = links.get_item(Key={"teacherId": teacher_id}).get("Item")
+                return _response(200, link or {"teacherId": teacher_id, "status": "DISCONNECTED"})
+            if method == "DELETE":
+                google_calendar.forget(teacher_id)
+                links.delete_item(Key={"teacherId": teacher_id})
+                _audit(user, "CALENDAR_DISCONNECTED", "availability", teacher_id)
+                return _response(200, {"teacherId": teacher_id, "status": "DISCONNECTED"})
+            if method == "POST":
+                code = _body(event).get("code")
+                try:
+                    if code:
+                        tokens = google_calendar.exchange_code(code)
+                        google_calendar.save_refresh_token(teacher_id, tokens["refresh_token"])
+                        links.put_item(Item={"teacherId": teacher_id, "email": user["email"], "connectedAt": _now(), "status": "CONNECTED"})
+                        _audit(user, "CALENDAR_CONNECTED", "availability", teacher_id)
+                    result = _sync_calendar(teacher_id, user, source="manual")
+                except google_calendar.AuthorizationExpired as error:
+                    _calendar_status(teacher_id, "EXPIRED", str(error))
+                    return _response(409, {"message": str(error), "status": "EXPIRED"})
+                except google_calendar.CalendarError as error:
+                    return _response(502, {"message": str(error)})
+                return _response(200, result)
 
     if parts == ["schedules"] and method == "GET":
         if user["role"] == "COORDINATOR":
