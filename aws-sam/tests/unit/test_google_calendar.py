@@ -93,3 +93,10 @@ def test_sync_errors_and_permissions(api, catalog, monkeypatch):
     assert status == 502 and "expirou" in body["message"]
     assert api("POST", f"/teachers/{tid}/availability/google", {"accessToken": "x"}, email="intruso@classly.test")[0] == 403
     assert app.TABLES["availability"]
+
+
+def test_coordination_cannot_import_another_teachers_calendar(api, catalog, monkeypatch):
+    monkeypatch.setattr(google_calendar, "fetch_busy", lambda token: [])
+    tid = catalog["teacher"]["teacherId"]
+    status, body = api("POST", f"/teachers/{tid}/availability/google", {"accessToken": "tok"})
+    assert status == 403 and "própria agenda" in body["message"]

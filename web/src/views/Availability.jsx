@@ -36,6 +36,8 @@ export default function Availability({ user }) {
   const update = (index, field, value) => setRows(rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)))
 
   const googleClientId = getConfig()?.googleClientId
+  // A importação lê a agenda Google de quem está logado: só faz sentido no próprio cadastro.
+  const isOwnCalendar = teacherId === user.teacherId
 
   // Lê a agenda do Google (somente leitura) e importa compromissos semanais.
   const importGoogle = async () => {
@@ -113,11 +115,16 @@ export default function Availability({ user }) {
           ))}
           <div className="actions">
             <button type="button" onClick={() => setRows([...rows, newRow()])}>Adicionar horário</button>
-            {googleClientId && (
+            {googleClientId && isOwnCalendar && (
               <button type="button" onClick={importGoogle}>Importar do Google Calendar</button>
             )}
             <button type="submit" className="primary">Salvar</button>
           </div>
+          {googleClientId && !isOwnCalendar && (
+            <p className="muted small">
+              A importação do Google Calendar é feita pelo próprio professor, entrando com a conta dele.
+            </p>
+          )}
           <Message kind="success">{message.ok}</Message>
           <Message>{message.error}</Message>
         </form>

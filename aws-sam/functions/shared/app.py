@@ -679,6 +679,9 @@ def _route(event, method, parts):
             _audit(user, "UPDATE", "availability", teacher_id, {"entries": len(normalized)})
             return _response(200, {"teacherId": teacher_id, "availability": normalized})
         if parts[3:] == ["google"] and method == "POST":
+            # O token é da agenda de quem está logado: só pode alimentar o próprio cadastro.
+            if user.get("teacherId") != teacher_id:
+                return _response(403, {"message": "Cada professor importa a própria agenda, entrando com a própria conta."})
             token = _body(event).get("accessToken")
             if not token:
                 raise ValueError("Campos obrigatórios: accessToken")

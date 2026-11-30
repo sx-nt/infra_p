@@ -247,7 +247,8 @@ paths:
         Recebe um token de acesso do Google com escopo `calendar.readonly`,
         consulta os horários ocupados das próximas 4 semanas e transforma os que
         se repetem em pelo menos 2 semanas em bloqueios (`origin: GOOGLE`).
-        Restrições manuais são mantidas; o token não é armazenado.
+        Restrições manuais são mantidas; o token não é armazenado. Só o
+        próprio professor (conta vinculada ao `teacherId`) pode importar.
       requestBody:
         required: true
         content:
@@ -268,6 +269,7 @@ paths:
                   imported: { type: integer }
                   message: { type: string }
                   availability: { type: array, items: { $ref: "#/components/schemas/Availability" } }
+        "403": { description: "O teacherId não é o da conta logada", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "502": { description: Falha ou autorização expirada no Google Calendar, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /schedules:
