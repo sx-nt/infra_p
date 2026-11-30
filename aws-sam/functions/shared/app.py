@@ -242,6 +242,18 @@ def _validate_schedule(data):
                 "classId": class_id,
                 "reason": f"Carga horária alocada ({allocated_hours:g}h) diferente da carga semanal exigida ({required_hours}h).",
             })
+
+    # A grade de um período precisa cobrir todas as turmas dele, não só as que aparecem.
+    if data.get("term"):
+        for classroom in _items(TABLES["classes"], FilterExpression=Attr("term").eq(data["term"])):
+            if classroom["classId"] in by_class:
+                continue
+            subject = _get(TABLES["subjects"], {"subjectId": classroom.get("subjectId", "")}) or {}
+            errors.append({
+                "classId": classroom["classId"],
+                "reason": f"Turma {classroom.get('code', classroom['classId'])} sem aulas alocadas "
+                          f"(carga semanal exigida: {subject.get('weeklyHours', '?')}h).",
+            })
     return records, errors
 
 

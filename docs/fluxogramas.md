@@ -39,17 +39,17 @@ flowchart LR
 flowchart LR
     inicio(["Início"])
     painel["Abrir painel de disponibilidade"]
-    periodo["Selecionar período"]
+    periodo["Considerar as próximas 4 semanas"]
     autorizar["Solicitar autorização do Google Calendar"]
     permitido{"Permissão concedida?"}
     informarPermissao["Informar que a autorização é necessária"]
     consultar["Consultar eventos do período"]
     resposta{"Consulta realizada?"}
     informarFalha["Informar indisponibilidade da API"]
-    eventos{"Há eventos no período?"}
-    converter["Converter eventos em restrições"]
+    eventos{"Há compromissos que se repetem toda semana?"}
+    converter["Converter compromissos semanais em bloqueios"]
     registrarVazio["Registrar período sem eventos"]
-    salvar["Salvar ou atualizar restrições"]
+    salvar["Substituir a importação anterior, mantendo as restrições manuais"]
     resultado["Exibir resultado da sincronização"]
     fim(["Fim"])
 

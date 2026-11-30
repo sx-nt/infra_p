@@ -36,9 +36,11 @@ de geração de grades de horários.
 - **Fluxo principal:**
   1. O professor acessa o painel de disponibilidade.
   2. O professor autoriza a leitura do Google Calendar.
-  3. O sistema consulta os eventos do período selecionado.
-  4. O sistema converte os eventos em restrições de disponibilidade.
-  5. O sistema salva ou atualiza as restrições no banco de dados.
+  3. O sistema consulta os horários ocupados das próximas 4 semanas.
+  4. O sistema converte os compromissos que se repetem toda semana em
+     restrições de disponibilidade (bloqueios).
+  5. O sistema substitui a importação anterior, mantendo as restrições
+     informadas manualmente.
 - **Exceções:** O sistema informa ao professor quando a autorização expirar,
   a API estiver indisponível ou não houver eventos no período consultado.
 

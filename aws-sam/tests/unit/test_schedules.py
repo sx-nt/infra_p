@@ -56,6 +56,17 @@ def test_unqualified_teacher_and_wrong_term(api, catalog):
     assert "A turma não pertence ao período informado para a grade." in reasons
 
 
+def test_every_class_of_the_term_must_be_allocated(api, catalog):
+    api("POST", "/classes", {"classId": "t2", "code": "T2", "term": "2026.2", "subjectId": catalog["subject"]["subjectId"]})
+    body = {"term": "2026.2", "allocations": [
+        allocation(catalog, "MON", "08:00", "10:00"),
+        allocation(catalog, "WED", "08:00", "10:00"),
+    ]}
+    reasons = errors_of(api, body)
+    assert reasons == ["Turma T2 sem aulas alocadas (carga semanal exigida: 4h)."]
+    assert api("POST", "/schedules", body)[0] == 422
+
+
 def test_invalid_schedule_is_not_saved(api, catalog):
     status, body = api("POST", "/schedules", {"term": "2026.2", "allocations": [
         allocation(catalog, "MON", "08:00", "10:00"),
