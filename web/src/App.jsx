@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from './api.js'
 import { getConfig, handleRedirect, getIdToken, loadConfig, login, logout } from './auth.js'
 import { Loading, Message } from './components.jsx'
+import { DialogHost } from './dialog.jsx'
 import { ROLE_NAME } from './labels.js'
 import { canViewAsTeacher, effectiveUser, loadViewAsTeacher, saveViewAsTeacher } from './viewMode.js'
 import Audit from './views/Audit.jsx'
@@ -166,6 +167,7 @@ export default function App() {
           {getConfig().auth && <button type="button" onClick={logout}>Sair</button>}
         </div>
       </header>
+      <DialogHost />
       <main className="content">
         {active ? (
           // A chave remonta a seção ao trocar de aba: cada cadastro tem seu próprio estado.

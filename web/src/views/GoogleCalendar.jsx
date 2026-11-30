@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { Message } from '../components.jsx'
+import { confirmDialog } from '../dialog.jsx'
 import { requestCalendarCode } from '../google.js'
 import { DAY_NAME, formatDate } from '../labels.js'
 
@@ -53,7 +54,12 @@ export default function GoogleCalendar({ teacherId, clientId, onSynced }) {
 
   const disconnect = () =>
     run(async () => {
-      if (!window.confirm('Desconectar a agenda do Google? Os bloqueios já importados continuam até você removê-los.')) return
+      if (!(await confirmDialog({
+        title: 'Desconectar a agenda do Google?',
+        message: 'A sincronização automática para. Os bloqueios já importados continuam até você removê-los.',
+        confirmLabel: 'Desconectar',
+        danger: true,
+      }))) return
       setLink(await api(path, { method: 'DELETE' }))
       setDetails([])
       setMessage({ ok: 'Agenda do Google desconectada.' })

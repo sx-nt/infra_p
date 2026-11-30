@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { Empty, ErrorList, Field, Loading, Message } from '../components.jsx'
+import { confirmDialog, promptDialog } from '../dialog.jsx'
 import { useResources } from '../hooks.js'
 import { DAYS, STATUS_NAME, byId, formatDate, hours } from '../labels.js'
 
@@ -86,7 +87,14 @@ function ScheduleEditor({ lookups, qualifications, schedule, onSaved, onCancel }
 
   const generate = () =>
     run(async () => {
-      if (rows.some((r) => r.classId) && !window.confirm('Substituir as aulas atuais pela proposta gerada?')) return
+      if (
+        rows.some((r) => r.classId) &&
+        !(await confirmDialog({
+          title: 'Substituir as aulas?',
+          message: 'As aulas que já estão no editor serão trocadas pela proposta gerada.',
+          confirmLabel: 'Gerar proposta',
+        }))
+      ) return
       const proposal = await api('/schedules/generate', { method: 'POST', body: { term } })
       setRows(proposal.allocations.length ? proposal.allocations : [newAllocation()])
       setUnresolved(proposal.unresolved)
@@ -269,7 +277,7 @@ export default function Schedules({ user }) {
   const current = schedules.find((s) => s.scheduleId === selected) || schedules[0]
 
   const act = async (schedule, action, { confirm, body, success } = {}) => {
-    if (confirm && !window.confirm(confirm)) return
+    if (confirm && !(await confirmDialog(confirm))) return
     try {
       const updated = await api(`/schedules/${schedule.scheduleId}/${action}`, { method: 'POST', body })
       setSelected(updated.scheduleId)
@@ -286,13 +294,24 @@ export default function Schedules({ user }) {
     return `Grade publicada. ${n.sent} professor(es) notificado(s)${n.failed?.length ? `; ${n.failed.length} falha(s) no envio` : ''}.`
   }
 
-  const reject = (schedule) => {
-    const reason = window.prompt('Motivo da devolução para rascunho:')
-    if (reason?.trim()) act(schedule, 'reject', { body: { reason }, success: 'Grade devolvida para rascunho.' })
+  const reject = async (schedule) => {
+    const reason = await promptDialog({
+      title: 'Devolver para rascunho',
+      message: `A grade ${schedule.term} (versão ${schedule.version}) volta para rascunho e pode ser ajustada.`,
+      label: 'Motivo da devolução',
+      placeholder: 'Ex.: trocar a aula de quarta da turma ADS-5',
+      confirmLabel: 'Devolver',
+    })
+    if (reason) act(schedule, 'reject', { body: { reason }, success: 'Grade devolvida para rascunho.' })
   }
 
   const remove = async (schedule) => {
-    if (!window.confirm('Excluir este rascunho?')) return
+    if (!(await confirmDialog({
+      title: 'Excluir rascunho?',
+      message: `O rascunho da grade ${schedule.term} (versão ${schedule.version}) será apagado.`,
+      confirmLabel: 'Excluir',
+      danger: true,
+    }))) return
     try {
       await api(`/schedules/${schedule.scheduleId}`, { method: 'DELETE' })
       setSelected(null)
@@ -331,7 +350,11 @@ export default function Schedules({ user }) {
               type="button"
               className="primary"
               onClick={() => act(schedule, 'publish', {
-                confirm: `Publicar a grade ${schedule.term} (versão ${schedule.version})? Os professores serão notificados por e-mail.`,
+                confirm: {
+                  title: 'Publicar grade?',
+                  message: `A grade ${schedule.term} (versão ${schedule.version}) ficará visível para os professores, que serão avisados por e-mail.`,
+                  confirmLabel: 'Publicar',
+                },
                 success: publishedMessage,
               })}
             >

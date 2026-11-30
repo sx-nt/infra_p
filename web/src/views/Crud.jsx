@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { Empty, Field, Loading, Message } from '../components.jsx'
+import { confirmDialog } from '../dialog.jsx'
 import { useResources } from '../hooks.js'
 
 // Cadastro genérico de professores, disciplinas e turmas.
@@ -50,7 +51,12 @@ export default function Crud({ title, description, path, idKey, fields, extraPat
   }
 
   const remove = async (item) => {
-    if (!window.confirm(`Excluir ${item[fields[0].name]}?`)) return
+    if (!(await confirmDialog({
+      title: `Excluir ${item[fields[0].name]}?`,
+      message: 'Esta exclusão não pode ser desfeita.',
+      confirmLabel: 'Excluir',
+      danger: true,
+    }))) return
     try {
       await api(`${path}/${encodeURIComponent(item[idKey])}`, { method: 'DELETE' })
       setMessage({ ok: 'Registro excluído.' })
