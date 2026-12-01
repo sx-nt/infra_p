@@ -230,6 +230,6 @@ def test_calendar_sync_runs_hourly_with_ssm_access(stack):
     target = one(stack, "aws:cloudwatch/eventTarget:EventTarget")
     assert target["arn"] == "arn:aws:mock:::classly-calendar-sync"
     ssm = {p["name"]: json.loads(p["inputs"]["policy"]) for p in of_type(stack, "aws:iam/rolePolicy:RolePolicy") if p["name"].endswith("-ssm")}
-    assert set(ssm) == {"classly-availability-ssm", "classly-calendar-sync-ssm"}
+    assert set(ssm) == {"classly-availability-ssm", "classly-calendar-sync-ssm", "classly-teachers-ssm"}
     resource = ssm["classly-availability-ssm"]["Statement"][0]["Resource"]
     assert resource.endswith(f":parameter/classly/{stack}/*")

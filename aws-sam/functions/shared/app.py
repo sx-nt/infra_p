@@ -618,6 +618,41 @@ def calendar_sync_handler(event, context):
     return result
 
 
+# --- Exclusões ---
+
+def _schedules_using(id_key, entity_id):
+    """Grades ainda em uso (não arquivadas) que citam o professor ou a turma."""
+    return [s for s in _items(TABLES["schedules"])
+            if s.get("status") != "ARCHIVED" and any(a.get(id_key) == entity_id for a in s.get("allocations", []))]
+
+
+def _delete_dependents(name, entity_id):
+    """Remove o que depende do registro excluído, para não sobrar dado órfão."""
+    removed = {}
+    if name in ("teachers", "subjects"):
+        field = "teacherId" if name == "teachers" else "subjectId"
+        table = _db().Table(TABLES["qualifications"])
+        orphans = _items(TABLES["qualifications"], FilterExpression=Attr(field).eq(entity_id))
+        with table.batch_writer() as batch:
+            for q in orphans:
+                batch.delete_item(Key={"teacherId": q["teacherId"], "subjectId": q["subjectId"]})
+        if orphans:
+            removed["qualifications"] = len(orphans)
+    if name == "teachers":
+        entries = _db().Table(TABLES["availability"]).query(KeyConditionExpression=Key("teacherId").eq(entity_id)).get("Items", [])
+        _replace_availability(entity_id, [])
+        if entries:
+            removed["availability"] = len(entries)
+        if _db().Table(TABLES["calendar"]).get_item(Key={"teacherId": entity_id}).get("Item"):
+            try:
+                google_calendar.forget(entity_id)
+            except Exception as error:  # noqa: BLE001 - a exclusão não depende do Google
+                print(json.dumps({"event": "calendar_forget_error", "teacherId": entity_id, "error": str(error)}))
+            _db().Table(TABLES["calendar"]).delete_item(Key={"teacherId": entity_id})
+            removed["calendar"] = 1
+    return removed
+
+
 # --- Roteamento ---
 
 COLLECTIONS = {
@@ -700,8 +735,14 @@ def _route(event, method, parts):
         if method == "DELETE":
             if name == "subjects" and _items(TABLES["classes"], FilterExpression=Attr("subjectId").eq(parts[1])):
                 return _response(409, {"message": "A disciplina está associada a uma turma."})
+            in_use = _schedules_using(id_key, parts[1]) if name in ("teachers", "classes") else []
+            if in_use:
+                label = "O professor" if name == "teachers" else "A turma"
+                versions = ", ".join(f"{s['term']} (versão {s.get('version')})" for s in in_use[:3])
+                return _response(409, {"message": f"{label} está na grade {versions}. Ajuste ou arquive a grade antes de excluir."})
             table.delete_item(Key=key)
-            _audit(user, "DELETE", name, parts[1], existing)
+            removed = _delete_dependents(name, parts[1])
+            _audit(user, "DELETE", name, parts[1], {**existing, **({"removed": removed} if removed else {})})
             return _response(204)
         if method == "PUT":
             data = _body(event)
@@ -722,14 +763,17 @@ def _route(event, method, parts):
         teacher_id, subject_id = parts[1], parts[3]
         if method in ("PUT", "DELETE"):
             _require(user, "COORDINATOR")
-            if not _get(TABLES["teachers"], {"teacherId": teacher_id}) or not _get(TABLES["subjects"], {"subjectId": subject_id}):
-                return _response(404, {"message": "Professor ou disciplina não encontrado."})
             table = _db().Table(TABLES["qualifications"])
             entity_id = f"{teacher_id}/{subject_id}"
             if method == "DELETE":
+                # Remover funciona mesmo se o professor ou a disciplina já não existirem.
+                if not table.get_item(Key={"teacherId": teacher_id, "subjectId": subject_id}).get("Item"):
+                    return _response(404, {"message": "Habilitação não encontrada."})
                 table.delete_item(Key={"teacherId": teacher_id, "subjectId": subject_id})
                 _audit(user, "DELETE", "qualifications", entity_id)
                 return _response(204)
+            if not _get(TABLES["teachers"], {"teacherId": teacher_id}) or not _get(TABLES["subjects"], {"subjectId": subject_id}):
+                return _response(404, {"message": "Professor ou disciplina não encontrado."})
             data = _body(event)
             enabled = data.get("enabled", True)
             if not isinstance(enabled, bool):

@@ -597,19 +597,22 @@ functions = {
         "classly-teachers",
         "teachers.handler.handler",
         ["GET /teachers", "POST /teachers", "ANY /teachers/{teacherId}"],
+        # A exclusão confere as grades e remove habilitações, disponibilidade e conexão com o Google.
+        ["qualifications", "availability", "calendar", "schedules"],
+        ssm_access=True,
     ),
     "subjects": api_function(
         "classly-subjects",
         "subjects.handler.handler",
         ["GET /subjects", "POST /subjects", "ANY /subjects/{subjectId}"],
-        # DELETE consulta turmas associadas antes de remover a disciplina.
-        ["subjects", "classes"],
+        # DELETE consulta turmas associadas e remove as habilitações da disciplina.
+        ["subjects", "classes", "qualifications"],
     ),
     "classes": api_function(
         "classly-classes",
         "classes.handler.handler",
         ["GET /classes", "POST /classes", "ANY /classes/{classId}"],
-        ["classes", "subjects"],
+        ["classes", "subjects", "schedules"],
     ),
     "qualifications": api_function(
         "classly-qualifications",

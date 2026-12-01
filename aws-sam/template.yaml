@@ -49,6 +49,20 @@ Resources:
             TableName: !Ref UsersTable
         - DynamoDBCrudPolicy:
             TableName: !Ref AuditTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QualificationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AvailabilityTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CalendarTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SchedulesTable
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: /classly
+        - Statement:
+            - Effect: Allow
+              Action: [ssm:DeleteParameter]
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/classly/*
       Events:
         ListTeachers:
           Type: Api
@@ -83,6 +97,8 @@ Resources:
             TableName: !Ref TeachersTable
         - DynamoDBCrudPolicy:
             TableName: !Ref AuditTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QualificationsTable
       Events:
         ListSubjects:
           Type: Api
@@ -119,6 +135,8 @@ Resources:
             TableName: !Ref TeachersTable
         - DynamoDBCrudPolicy:
             TableName: !Ref AuditTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SchedulesTable
       Events:
         ListClasses:
           Type: Api

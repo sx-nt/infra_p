@@ -83,8 +83,8 @@ export default function Qualifications() {
             <tbody>
               {sorted.map((q) => (
                 <tr key={`${q.teacherId}-${q.subjectId}`}>
-                  <td data-label="Professor">{teacherById[q.teacherId]?.name || q.teacherId}</td>
-                  <td data-label="Disciplina">{subjectById[q.subjectId]?.name || q.subjectId}</td>
+                  <td data-label="Professor">{teacherById[q.teacherId]?.name || <span className="muted">(professor removido)</span>}</td>
+                  <td data-label="Disciplina">{subjectById[q.subjectId]?.name || <span className="muted">(disciplina removida)</span>}</td>
                   <td data-label="Situação">
                     <span className={`badge ${q.enabled ? 'ok' : 'off'}`}>{q.enabled ? 'Habilitado' : 'Suspenso'}</span>
                   </td>
