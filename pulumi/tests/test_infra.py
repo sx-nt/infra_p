@@ -88,7 +88,7 @@ def test_jwt_authorizer_trusts_only_the_user_pool_client(stack):
 
 def test_lambdas_use_python_and_shared_code(stack):
     functions = {f["name"]: f["inputs"] for f in of_type(stack, "aws:lambda/function:Function")}
-    assert len(functions) == 10
+    assert len(functions) == 11
     for name, fn in functions.items():
         assert fn["runtime"] == "python3.12"
         if name not in ("classly-login-audit",):

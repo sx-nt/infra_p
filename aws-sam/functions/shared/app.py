@@ -535,6 +535,16 @@ def _generate(data):
             _, start, end = _interval({"day": "MON", **slot})
             parsed.append((start.strftime("%H:%M"), end.strftime("%H:%M")))
         slots = parsed
+    window = data.get("window")
+    if window is not None:
+        # Faixa opcional (ex.: só à noite): blocos padrão que cabem nela, mais
+        # blocos de 2h a partir do início da faixa.
+        if not isinstance(window, dict):
+            raise ValueError("window deve ser {start, end}.")
+        _, window_start, window_end = _interval({"day": "MON", **window})
+        slots = generator.slots_within(window_start.strftime("%H:%M"), window_end.strftime("%H:%M"), slots)
+        if not slots:
+            raise ValueError("A faixa de horário precisa ter pelo menos 1 hora.")
     allocations, unresolved = generator.generate(
         classes, subjects, teachers, _items(TABLES["qualifications"]), availability, days, slots,
     )
@@ -619,6 +629,149 @@ def calendar_sync_handler(event, context):
     result = {"synced": synced, "expired": expired, "failed": failed}
     print(json.dumps({"event": "calendar_sync", **result}))
     return result
+
+
+# --- Importação de planilha ---
+
+def _text(value):
+    """Texto de uma célula (números como 2026.2 viram "2026.2")."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip()
+
+
+def _flag(value):
+    text = _text(value).lower()
+    if text in ("", "sim", "s", "x", "true", "1", "verdadeiro", "yes"):
+        return True
+    if text in ("não", "nao", "n", "false", "0", "falso", "no"):
+        return False
+    raise ValueError(f"habilitado deve ser sim ou não (veio “{_text(value)}”).")
+
+
+def _import(data, user):
+    """Importa professores, disciplinas, turmas e habilitações de uma planilha.
+
+    Cria o que não existe e atualiza o que mudou (professor pelo e-mail,
+    disciplina pelo código, turma pelo código + período + disciplina). Se houver
+    qualquer erro, nada é gravado. Com dryRun, só devolve a prévia.
+    """
+    dry_run = data.get("dryRun") is True
+    sheets = {key: data.get(key) or [] for key in ("teachers", "subjects", "classes", "qualifications")}
+    if not any(sheets.values()):
+        raise ValueError("A planilha não tem linhas para importar.")
+    if any(not isinstance(rows, list) for rows in sheets.values()):
+        raise ValueError("Cada aba precisa ser uma lista de linhas.")
+
+    report = {key: {"created": 0, "updated": 0, "unchanged": 0} for key in sheets}
+    errors, writes = [], []
+
+    def fail(sheet, row, message):
+        errors.append({"sheet": sheet, "row": row.get("row"), "message": message})
+
+    teachers = {t["email"]: t for t in _items(TABLES["teachers"])}
+    subjects = {t["code"].strip().upper(): t for t in _items(TABLES["subjects"])}
+    seen = set()
+    for row in sheets["teachers"]:
+        email, name = _text(row.get("email")).lower(), _text(row.get("name"))
+        if not name or not EMAIL_RE.match(email):
+            fail("Professores", row, "Informe nome e um e-mail válido.")
+            continue
+        if email in seen:
+            fail("Professores", row, f"E-mail {email} repetido na planilha.")
+            continue
+        seen.add(email)
+        current = teachers.get(email)
+        if not current:
+            teachers[email] = {"teacherId": str(uuid.uuid4()), "name": name, "email": email}
+            writes.append(("teachers", teachers[email]))
+            report["teachers"]["created"] += 1
+        elif current.get("name") != name:
+            teachers[email] = {**current, "name": name}
+            writes.append(("teachers", teachers[email]))
+            report["teachers"]["updated"] += 1
+        else:
+            report["teachers"]["unchanged"] += 1
+
+    seen = set()
+    for row in sheets["subjects"]:
+        code, name, hours = _text(row.get("code")), _text(row.get("name")), row.get("weeklyHours")
+        try:
+            hours = int(float(_text(hours))) if _text(hours) else None
+        except ValueError:
+            hours = None
+        if not code or not name or not hours or hours <= 0:
+            fail("Disciplinas", row, "Informe código, nome e carga semanal (número inteiro maior que zero).")
+            continue
+        if code.upper() in seen:
+            fail("Disciplinas", row, f"Código {code} repetido na planilha.")
+            continue
+        seen.add(code.upper())
+        current = subjects.get(code.upper())
+        if not current:
+            subjects[code.upper()] = {"subjectId": str(uuid.uuid4()), "code": code, "name": name, "weeklyHours": hours}
+            writes.append(("subjects", subjects[code.upper()]))
+            report["subjects"]["created"] += 1
+        elif current.get("name") != name or int(current.get("weeklyHours", 0)) != hours:
+            subjects[code.upper()] = {**current, "name": name, "weeklyHours": hours}
+            writes.append(("subjects", subjects[code.upper()]))
+            report["subjects"]["updated"] += 1
+        else:
+            report["subjects"]["unchanged"] += 1
+
+    existing_classes = {(c["code"].strip().upper(), c["term"], c["subjectId"]) for c in _items(TABLES["classes"])}
+    for row in sheets["classes"]:
+        code, term, subject_code = _text(row.get("code")), _text(row.get("term")), _text(row.get("subjectCode")).upper()
+        if not code or not term or not subject_code:
+            fail("Turmas", row, "Informe código da turma, período letivo e código da disciplina.")
+            continue
+        subject = subjects.get(subject_code)
+        if not subject:
+            fail("Turmas", row, f"Disciplina {subject_code} não encontrada (cadastre na aba Disciplinas).")
+            continue
+        key = (code.upper(), term, subject["subjectId"])
+        if key in existing_classes:
+            report["classes"]["unchanged"] += 1
+            continue
+        existing_classes.add(key)
+        writes.append(("classes", {"classId": str(uuid.uuid4()), "code": code, "term": term, "subjectId": subject["subjectId"]}))
+        report["classes"]["created"] += 1
+
+    qualifications = {(q["teacherId"], q["subjectId"]): q for q in _items(TABLES["qualifications"])}
+    for row in sheets["qualifications"]:
+        email, subject_code = _text(row.get("teacherEmail")).lower(), _text(row.get("subjectCode")).upper()
+        teacher, subject = teachers.get(email), subjects.get(subject_code)
+        if not teacher or not subject:
+            fail("Habilitações", row, f"Professor {email or '?'} ou disciplina {subject_code or '?'} não encontrado.")
+            continue
+        try:
+            enabled = _flag(row.get("enabled"))
+        except ValueError as error:
+            fail("Habilitações", row, str(error))
+            continue
+        key = (teacher["teacherId"], subject["subjectId"])
+        current = qualifications.get(key)
+        if current and current.get("enabled") == enabled:
+            report["qualifications"]["unchanged"] += 1
+            continue
+        report["qualifications"]["updated" if current else "created"] += 1
+        qualifications[key] = {"teacherId": key[0], "subjectId": key[1], "enabled": enabled}
+        writes.append(("qualifications", qualifications[key]))
+
+    result = {"dryRun": dry_run, "report": report, "errors": errors}
+    if errors:
+        result["message"] = f"A planilha tem {len(errors)} erro(s). Corrija e envie de novo: nada foi importado."
+        return 422, result
+    if dry_run:
+        result["message"] = "Prévia pronta. Confira e confirme a importação."
+        return 200, result
+    for table_name, item in writes:
+        _db().Table(TABLES[table_name]).put_item(Item=item)
+    _audit(user, "IMPORT", "import", "planilha", report)
+    result["message"] = "Importação concluída."
+    return 200, result
 
 
 # --- Exclusões ---
@@ -758,6 +911,11 @@ def _route(event, method, parts):
             table.put_item(Item=updated)
             _audit(user, "UPDATE", name, parts[1], {"before": existing, "after": updated})
             return _response(200, updated)
+
+    if parts == ["import"] and method == "POST":
+        _require(user, "COORDINATOR")
+        status, result = _import(_body(event), user)
+        return _response(status, result)
 
     if parts == ["qualifications"] and method == "GET":
         return _response(200, _items(TABLES["qualifications"]))

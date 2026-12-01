@@ -75,14 +75,17 @@ de cada usuário fica na tabela de usuários do DynamoDB:
 
 | Perfil | Como é atribuído | O que pode fazer |
 | --- | --- | --- |
-| Coordenação | E-mail em `classly:adminEmails` ou promovido por outro coordenador | Cadastros, habilitações, disponibilidade de todos, gerar, ajustar, validar, aprovar e publicar grades, reenviar e-mails, gerenciar usuários e consultar a auditoria. |
+| Coordenação | E-mail em `classly:adminEmails` ou promovido por outro coordenador | Cadastros (um a um ou por planilha), habilitações, disponibilidade de todos, gerar, ajustar, validar, aprovar e publicar grades, reenviar e-mails, gerenciar usuários e consultar a auditoria. |
 | Professor | Conta criada com o e-mail de um professor cadastrado | Informar a própria disponibilidade (ou importá-la do Google Calendar) e consultar grades publicadas. |
 | Aguardando liberação | Demais contas | Nenhum acesso aos dados até a coordenação liberar. |
 
 Ao publicar uma grade, cada professor recebe por e-mail (Amazon SES) os
 próprios horários. O contrato da API está em [docs/api.md](docs/api.md).
 
-A coordenação pode gerar uma proposta de grade automaticamente, ajustá-la e
+A coordenação pode importar professores, disciplinas, turmas e habilitações de
+uma planilha (há um modelo para baixar na aba **Importar planilha**), gerar uma
+proposta de grade automaticamente (opcionalmente limitada a dias e a uma faixa
+de horário), ajustá-la e
 levá-la pelo ciclo Rascunho → Em validação → Aprovada → Publicada; o professor
 pode importar compromissos semanais do Google Calendar. Todas as operações
 críticas ficam na **Auditoria**. A API está documentada em OpenAPI
@@ -150,7 +153,8 @@ Ao final, `pulumi up` mostra a `url` do sistema (ex.:
 2. Digite o código de verificação recebido por e-mail. Você entra como
    **Coordenação**.
 3. Cadastre uma disciplina, um professor (com um e-mail que você acesse), uma
-   turma e a habilitação do professor na disciplina.
+   turma e a habilitação do professor na disciplina — ou baixe o modelo em
+   **Importar planilha**, preencha e envie tudo de uma vez.
 4. Em **Grades → Nova grade**, escolha o período e clique em **Gerar proposta
    automaticamente** (ou monte as aulas à mão), **Valide** e **Salve o
    rascunho**. Depois **Envie para validação**, **Aprove** e **Publique**.

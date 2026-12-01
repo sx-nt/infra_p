@@ -124,3 +124,8 @@ def test_same_code_in_other_term_is_another_class():
     allocations, _ = generator.generate(classes, subjects, teachers, [qual("p0", "isn"), qual("p1", "red")], {},
                                         days=["MON"], slots=[("08:00", "10:00")])
     assert len(allocations) == 2
+
+
+def test_slots_within_window():
+    assert generator.slots_within("18:30", "22:20") == [("18:30", "20:30"), ("19:00", "21:00"), ("20:30", "22:20")]
+    assert generator.slots_within("07:30", "08:00") == []

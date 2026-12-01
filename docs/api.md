@@ -87,7 +87,7 @@ uma grade inválida retorna `422` com a lista `errors`.
 | `GET`, `POST` e `DELETE /teachers/{teacherId}/availability/google` | Agenda do Google do próprio professor: situação, conectar (`code`) ou sincronizar agora, e desconectar. A autorização fica criptografada no SSM e a agenda é sincronizada sozinha de hora em hora; séries semanais viram bloqueios `origin: GOOGLE`, eventos únicos e de dia inteiro não. |
 | `PUT /teachers/{teacherId}/availability` | Substitui a lista de horários: `{ "availability": [{"day":"MON","start":"08:00","end":"10:00","type":"BLOCKED","origin":"MANUAL"}] }`. `type` aceita `BLOCKED` ou `AVAILABLE`; a validação de grade considera bloqueios. |
 | `POST /schedules/validate` | Valida `allocations` sem salvar a grade. |
-| `POST /schedules/generate` | Gera uma proposta automática para o período (`term`; opcionais `days` e `slots`), com `allocations`, `unresolved` (turmas que não couberam) e `errors`. Não salva. |
+| `POST /schedules/generate` | Gera uma proposta automática para o período (`term`; opcionais `days`, `slots` e `window` — faixa `{start, end}` em que as aulas podem acontecer), com `allocations`, `unresolved` (turmas que não couberam) e `errors`. Não salva. |
 | `GET /schedules` | Lista grades (coordenação: todas; professor: publicadas). |
 | `POST /schedules` | Valida e salva rascunho (`term`, `allocations`) com a próxima versão do período. |
 | `GET /schedules/{scheduleId}` | Consulta uma grade (professor: só publicadas). |
@@ -99,6 +99,7 @@ uma grade inválida retorna `422` com a lista `errors`.
 | `POST /schedules/{scheduleId}/publish` | Aprovada → Publicada: revalida, arquiva a versão publicada anterior do período e envia e-mail a cada professor com seus horários (`notification`). |
 | `POST /schedules/{scheduleId}/unpublish` | Publicada → Arquivada, com `reason`: os professores deixam de ver a grade. |
 | `POST /schedules/{scheduleId}/notify` | Reenvia os e-mails que falharam (ou todos, com `{"all": true}`). |
+| `POST /import` | Importa planilha (abas `teachers`, `subjects`, `classes`, `qualifications`): cria ou atualiza sem duplicar; com qualquer erro (aba e linha em `errors`, 422) nada é gravado; `dryRun: true` só devolve a prévia. |
 
 ### Ciclo de vida da grade
 

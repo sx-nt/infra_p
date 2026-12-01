@@ -12,7 +12,7 @@ def test_every_function_route_is_reachable():
     handlers = {handler.__module__ for _, _, handler in ROUTES}
     assert handlers == {
         "teachers.handler", "subjects.handler", "classes.handler", "qualifications.handler",
-        "availability.handler", "schedules.handler", "users.handler", "health.handler",
+        "availability.handler", "schedules.handler", "users.handler", "health.handler", "imports.handler",
     }
 
 
@@ -107,3 +107,20 @@ def test_users_are_persisted_between_requests(api):
     api("GET", "/me", email=TEACHER)
     users = api("GET", "/users", email=COORDINATOR)[1]
     assert sorted(u["email"] for u in users) == sorted([COORDINATOR, TEACHER])
+
+
+def test_spreadsheet_import_goes_through_its_own_function(api):
+    sheet = {
+        "teachers": [{"row": 2, "name": "Ana Souza", "email": TEACHER}],
+        "subjects": [{"row": 2, "code": "ISN", "name": "Infraestrutura", "weeklyHours": 4}],
+        "classes": [{"row": 2, "code": "ADS-5", "term": "2026.2", "subjectCode": "ISN"}],
+        "qualifications": [{"row": 2, "teacherEmail": TEACHER, "subjectCode": "ISN", "enabled": "sim"}],
+    }
+    status, preview = api("POST", "/import", {**sheet, "dryRun": True})
+    assert status == 200 and preview["report"]["classes"]["created"] == 1
+    assert api("GET", "/classes")[1] == []
+    assert api("POST", "/import", sheet)[0] == 200
+    assert len(api("GET", "/qualifications")[1]) == 1
+    # Gerar só à noite usa a faixa informada.
+    _, proposal = api("POST", "/schedules/generate", {"term": "2026.2", "window": {"start": "19:00", "end": "23:00"}})
+    assert proposal["allocations"] and all(a["start"] >= "19:00" for a in proposal["allocations"])

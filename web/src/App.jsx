@@ -8,6 +8,7 @@ import { canViewAsTeacher, effectiveUser, loadViewAsTeacher, saveViewAsTeacher }
 import Audit from './views/Audit.jsx'
 import Availability from './views/Availability.jsx'
 import Crud from './views/Crud.jsx'
+import Import from './views/Import.jsx'
 import Qualifications from './views/Qualifications.jsx'
 import Schedules from './views/Schedules.jsx'
 import Users from './views/Users.jsx'
@@ -73,6 +74,7 @@ const SECTIONS = {
     ),
   },
   habilitacoes: { label: 'Habilitações', roles: ['COORDINATOR'], render: () => <Qualifications /> },
+  importar: { label: 'Importar planilha', roles: ['COORDINATOR'], render: () => <Import /> },
   usuarios: { label: 'Usuários', roles: ['COORDINATOR'], render: (user) => <Users user={user} /> },
   auditoria: { label: 'Auditoria', roles: ['COORDINATOR'], render: () => <Audit /> },
 }

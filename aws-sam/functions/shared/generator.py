@@ -35,6 +35,19 @@ def _lessons(weekly_hours):
     return [120] * (weekly_hours // 2) + ([60] if weekly_hours % 2 else [])
 
 
+def slots_within(window_start, window_end, base=None):
+    """Blocos de aula dentro da faixa [início, fim]: os blocos padrão que cabem
+    nela e blocos de 2h (ou o que sobrar, se tiver ao menos 1h) a partir do início."""
+    start, end = _minutes(window_start), _minutes(window_end)
+    chosen = {(s, e) for s, e in (base or DEFAULT_SLOTS) if _minutes(s) >= start and _minutes(e) <= end}
+    cursor = start
+    while end - cursor >= 60:
+        block_end = min(cursor + 120, end)
+        chosen.add((_clock(cursor), _clock(block_end)))
+        cursor = block_end
+    return sorted(chosen)
+
+
 def student_group(klass):
     """Turma de alunos: o mesmo código no mesmo período, qualquer que seja a disciplina."""
     return (str(klass.get("term", "")).strip(), str(klass.get("code", "")).strip().upper())

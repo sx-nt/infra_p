@@ -641,6 +641,12 @@ functions = {
         list(TABLE_KEYS),
         send_email=True,
     ),
+    "imports": api_function(
+        "classly-imports",
+        "imports.handler.handler",
+        ["POST /import"],
+        ["subjects", "classes", "qualifications"],
+    ),
     "users": api_function(
         "classly-users",
         "users.handler.handler",

@@ -50,6 +50,8 @@ function ScheduleEditor({ lookups, qualifications, schedule, onSaved, onCancel }
   const [unresolved, setUnresolved] = useState([])
   const [message, setMessage] = useState({})
   const [busy, setBusy] = useState(false)
+  // Restrição opcional da geração: dias e faixa de horário em que as aulas podem acontecer.
+  const [limits, setLimits] = useState({ open: false, days: ['MON', 'TUE', 'WED', 'THU', 'FRI'], start: '', end: '' })
 
   const terms = [...new Set(Object.values(classes).map((c) => c.term))].sort()
   const termClasses = Object.values(classes).filter((c) => c.term === term).sort((a, b) => a.code.localeCompare(b.code))
@@ -95,7 +97,14 @@ function ScheduleEditor({ lookups, qualifications, schedule, onSaved, onCancel }
           confirmLabel: 'Gerar proposta',
         }))
       ) return
-      const proposal = await api('/schedules/generate', { method: 'POST', body: { term } })
+      const body = { term }
+      if (limits.open) {
+        if (!limits.days.length) throw new Error('Escolha pelo menos um dia para a geração.')
+        if (Boolean(limits.start) !== Boolean(limits.end)) throw new Error('Informe o início e o fim da faixa de horário.')
+        body.days = limits.days
+        if (limits.start) body.window = { start: limits.start, end: limits.end }
+      }
+      const proposal = await api('/schedules/generate', { method: 'POST', body })
       setRows(proposal.allocations.length ? proposal.allocations : [newAllocation()])
       setUnresolved(proposal.unresolved)
       setResult(proposal.errors.length ? { valid: false, errors: proposal.errors } : null)
@@ -141,6 +150,42 @@ function ScheduleEditor({ lookups, qualifications, schedule, onSaved, onCancel }
 
           {term && (
             <>
+              <details className="limits" open={limits.open} onToggle={(e) => setLimits({ ...limits, open: e.currentTarget.open })}>
+                <summary>Restringir dias e horários da geração (opcional)</summary>
+                <p className="muted">
+                  Sem restrição, a geração usa segunda a sexta nos blocos padrão (manhã, tarde e noite). Com uma faixa,
+                  as aulas só são colocadas entre o início e o fim informados.
+                </p>
+                <div className="day-picks">
+                  {DAYS.map(([value, label]) => (
+                    <label key={value} className="check">
+                      <input
+                        type="checkbox"
+                        checked={limits.days.includes(value)}
+                        onChange={(e) => setLimits({
+                          ...limits,
+                          days: e.target.checked ? [...limits.days, value] : limits.days.filter((d) => d !== value),
+                        })}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <div className="actions">
+                  <Field label="Das">
+                    <input type="time" value={limits.start} onChange={(e) => setLimits({ ...limits, start: e.target.value })} />
+                  </Field>
+                  <Field label="Até">
+                    <input type="time" value={limits.end} onChange={(e) => setLimits({ ...limits, end: e.target.value })} />
+                  </Field>
+                  {(limits.start || limits.end) && (
+                    <button type="button" className="align-end" onClick={() => setLimits({ ...limits, start: '', end: '' })}>
+                      Limpar faixa
+                    </button>
+                  )}
+                </div>
+              </details>
+
               <div className="load">
                 {load.map(({ c, allocated, required }) => (
                   <span key={c.classId} className={`badge ${allocated === required ? 'ok' : 'warn'}`}>

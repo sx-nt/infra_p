@@ -168,3 +168,8 @@ td select { min-width: 12rem; }
 .dialog textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.75rem; resize: vertical; }
 .dialog-actions { justify-content: flex-end; margin-top: 1rem; }
 button.danger-fill { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+
+.limits { margin: 1rem 0; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 8px; }
+.limits summary { cursor: pointer; font-weight: 600; }
+.day-picks { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.5rem 0; }
+.check { display: inline-flex; align-items: center; gap: 0.35rem; }

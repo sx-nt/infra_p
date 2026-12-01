@@ -31,6 +31,7 @@ tags:
   - name: Estrutura curricular
   - name: Disponibilidade
   - name: Grades
+  - name: Importação
   - name: Auditoria
 
 paths:
@@ -341,6 +342,10 @@ paths:
                   type: array
                   description: "Blocos de aula. Padrão: 08:00-10:00, 10:00-12:00, 13:30-15:30, 15:30-17:30, 19:00-21:00, 21:00-23:00"
                   items: { type: object, properties: { start: { type: string }, end: { type: string } } }
+                window:
+                  type: object
+                  description: "Faixa opcional em que as aulas podem acontecer: usa os blocos que cabem nela e blocos de 2h a partir do início."
+                  properties: { start: { type: string, example: "19:00" }, end: { type: string, example: "22:30" } }
       responses:
         "200":
           description: Proposta
@@ -449,6 +454,42 @@ paths:
                 reason: { type: string }
       responses: *lifecycle
 
+  /import:
+    post:
+      tags: [Importação]
+      summary: Importa professores, disciplinas, turmas e habilitações de uma planilha (coordenação)
+      description: |
+        Cada aba vira uma lista de linhas (o frontend lê o .xlsx do modelo). Cria o
+        que não existe e atualiza o que mudou: professor pelo e-mail, disciplina
+        pelo código, turma pelo código + período + disciplina, habilitação pelo par
+        professor/disciplina. Tudo ou nada: com qualquer erro, nada é gravado.
+        Com `dryRun: true` só devolve a prévia.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dryRun: { type: boolean, default: false }
+                teachers: { type: array, items: { type: object, properties: { row: { type: integer }, name: { type: string }, email: { type: string } } } }
+                subjects: { type: array, items: { type: object, properties: { row: { type: integer }, code: { type: string }, name: { type: string }, weeklyHours: { type: integer } } } }
+                classes: { type: array, items: { type: object, properties: { row: { type: integer }, code: { type: string }, term: { type: string }, subjectCode: { type: string } } } }
+                qualifications: { type: array, items: { type: object, properties: { row: { type: integer }, teacherEmail: { type: string }, subjectCode: { type: string }, enabled: { type: string, example: sim } } } }
+      responses:
+        "200":
+          description: Prévia ou importação concluída
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422":
+          description: Linhas com erro (nada foi gravado)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportResult" }
+
   /audit:
     get:
       tags: [Auditoria]
@@ -541,6 +582,20 @@ components:
               errors: { type: array, items: { $ref: "#/components/schemas/ValidationError" } }
 
   schemas:
+    ImportResult:
+      type: object
+      properties:
+        dryRun: { type: boolean }
+        message: { type: string }
+        report:
+          type: object
+          description: "Por aba (teachers, subjects, classes, qualifications): created, updated, unchanged"
+          additionalProperties:
+            type: object
+            properties: { created: { type: integer }, updated: { type: integer }, unchanged: { type: integer } }
+        errors:
+          type: array
+          items: { type: object, properties: { sheet: { type: string }, row: { type: integer }, message: { type: string } } }
     Error:
       type: object
       properties:

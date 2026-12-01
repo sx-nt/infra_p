@@ -157,6 +157,32 @@ Resources:
             Path: /classes/{classId}
             Method: any
 
+  ImportsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/
+      Handler: imports.handler.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TeachersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SubjectsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ClassesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref QualificationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditTable
+      Events:
+        ImportSpreadsheet:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ClasslyApi
+            Path: /import
+            Method: post
+
   QualificationsFunction:
     Type: AWS::Serverless::Function
     Properties:
