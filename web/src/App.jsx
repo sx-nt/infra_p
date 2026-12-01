@@ -57,6 +57,7 @@ const SECTIONS = {
     render: () => (
       <Crud
         title="Turmas"
+        description="Cadastre uma linha por disciplina da turma, usando o mesmo código (ex.: ADS-5) para a mesma turma de alunos: assim as disciplinas dela nunca caem no mesmo horário."
         path="/classes"
         idKey="classId"
         extraPaths={['/subjects']}

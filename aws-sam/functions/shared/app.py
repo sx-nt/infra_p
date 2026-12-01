@@ -213,11 +213,14 @@ def _validate_schedule(data):
         if not qualification or not qualification.get("enabled", False):
             errors.append({"allocation": index, "reason": "O professor não está habilitado para esta disciplina."})
 
-        for owner, slots, label in ((item["teacherId"], teacher_slots, "Professor"),
-                                    (item["classId"], class_slots, "Turma")):
+        # A turma de alunos é o código no período: disciplinas diferentes da mesma
+        # turma também não podem ficar no mesmo horário.
+        group = generator.student_group(classroom)
+        for owner, slots, label in ((item["teacherId"], teacher_slots, f"o professor {teacher.get('name', item['teacherId'])}"),
+                                    (group, class_slots, f"a turma {group[1]}")):
             for old_day, old_start, old_end in slots.get(owner, []):
                 if old_day == day and _overlap(start, end, old_start, old_end):
-                    errors.append({"allocation": index, "reason": f"Conflito de horário para {label.lower()} {owner}."})
+                    errors.append({"allocation": index, "reason": f"Conflito de horário para {label}."})
             slots.setdefault(owner, []).append((day, start, end))
 
         blocked = db.Table(TABLES["availability"]).query(

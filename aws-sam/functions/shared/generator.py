@@ -4,6 +4,8 @@ Algoritmo guloso com escolha do professor: as turmas com menos professores
 habilitados são alocadas primeiro; cada turma recebe um único professor (o
 menos carregado que consiga cumprir toda a carga) e suas aulas são espalhadas
 por dias diferentes, evitando bloqueios e conflitos (RN01, RN02, RN03, RN06).
+Registros com o mesmo código no mesmo período são a mesma turma de alunos:
+suas disciplinas nunca ficam no mesmo horário.
 Turmas que não couberem voltam em `unresolved` para ajuste manual.
 """
 
@@ -31,6 +33,11 @@ def _lessons(weekly_hours):
     """Divide a carga semanal em aulas de 2h (e uma de 1h se for ímpar)."""
     weekly_hours = int(weekly_hours)
     return [120] * (weekly_hours // 2) + ([60] if weekly_hours % 2 else [])
+
+
+def student_group(klass):
+    """Turma de alunos: o mesmo código no mesmo período, qualquer que seja a disciplina."""
+    return (str(klass.get("term", "")).strip(), str(klass.get("code", "")).strip().upper())
 
 
 def _overlaps(intervals, day, start, end):
@@ -72,12 +79,13 @@ def generate(classes, subjects, teachers, qualifications, availability, days=Non
                         or _overlaps(class_busy.get(class_id, []), day, start, end)
                         or _overlaps(blocked.get(teacher_id, []), day, start, end)):
                     continue
-                # Menor pontuação é melhor: dias novos para a turma, horários
-                # marcados como disponíveis e dias com menos aulas do professor.
+                # Menor pontuação é melhor: dias novos para a disciplina, horários
+                # marcados como disponíveis e dias com menos aulas do professor e da turma.
                 score = (
                     (10 if day in used_days else 0)
                     - (5 if _overlaps(preferred.get(teacher_id, []), day, start, end) else 0)
                     + sum(1 for d, _, _ in teacher_busy.get(teacher_id, []) if d == day)
+                    + sum(1 for d, _, _ in class_busy.get(class_id, []) if d == day)
                 )
                 options.append((score, day_index, slot_index, day, start, end))
         return sorted(options)
@@ -85,17 +93,18 @@ def generate(classes, subjects, teachers, qualifications, availability, days=Non
     def plan(klass, teacher_id):
         """Tenta encaixar todas as aulas da turma com o professor; None se não couber."""
         placed, used_days = [], set()
+        group = student_group(klass)
         saved_teacher = list(teacher_busy.get(teacher_id, []))
-        saved_class = list(class_busy.get(klass["classId"], []))
+        saved_class = list(class_busy.get(group, []))
         for duration in _lessons(subjects[klass["subjectId"]]["weeklyHours"]):
-            options = candidate_slots(teacher_id, klass["classId"], duration, used_days)
+            options = candidate_slots(teacher_id, group, duration, used_days)
             if not options:
                 teacher_busy[teacher_id] = saved_teacher
-                class_busy[klass["classId"]] = saved_class
+                class_busy[group] = saved_class
                 return None
             _, _, _, day, start, end = options[0]
             teacher_busy.setdefault(teacher_id, []).append((day, start, end))
-            class_busy.setdefault(klass["classId"], []).append((day, start, end))
+            class_busy.setdefault(group, []).append((day, start, end))
             used_days.add(day)
             placed.append((day, start, end))
         return placed

@@ -31,7 +31,7 @@ def test_teacher_cannot_be_in_two_places(api, catalog):
         allocation(catalog, "MON", "08:00", "10:00"),
         allocation(catalog, "MON", "09:00", "11:00"),
     ]})
-    assert any("Conflito de horário para professor" in r for r in reasons)
+    assert any("Conflito de horário para o professor Ana Souza" in r for r in reasons)
 
 
 def test_blocked_availability_is_respected(api, catalog):
@@ -174,3 +174,18 @@ def test_email_failure_is_reported_not_raised(api, catalog, monkeypatch):
     assert status == 200
     assert resent["notification"]["sent"] == 1 and resent["notification"]["failed"] == []
     assert api("POST", f"/schedules/{draft['scheduleId']}/notify")[0] == 409
+
+
+def test_subjects_of_the_same_class_code_cannot_overlap(api, catalog):
+    # Mesma turma de alunos (código T1), outra disciplina e outro professor.
+    _, bia = api("POST", "/teachers", {"name": "Bia", "email": "bia@classly.test"})
+    _, redes = api("POST", "/subjects", {"code": "RED", "name": "Redes", "weeklyHours": 2})
+    _, t1_redes = api("POST", "/classes", {"code": "t1 ", "term": "2026.2", "subjectId": redes["subjectId"]})
+    api("PUT", f"/teachers/{bia['teacherId']}/subjects/{redes['subjectId']}", {"enabled": True})
+    reasons = errors_of(api, {"term": "2026.2", "allocations": [
+        allocation(catalog, "MON", "08:00", "10:00"),
+        allocation(catalog, "WED", "08:00", "10:00"),
+        {"classId": t1_redes["classId"], "teacherId": bia["teacherId"], "subjectId": redes["subjectId"],
+         "day": "MON", "start": "09:00", "end": "11:00"},
+    ]})
+    assert reasons == ["Conflito de horário para a turma T1."]

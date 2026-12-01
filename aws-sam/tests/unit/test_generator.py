@@ -94,3 +94,33 @@ def test_custom_days_and_slots():
                                         days=["SAT"], slots=[("07:30", "09:30")])
     assert allocations == [{"classId": "t1", "teacherId": "ana", "subjectId": "isn",
                             "day": "SAT", "start": "07:30", "end": "09:30"}]
+
+
+def test_same_class_code_never_overlaps_and_spreads_the_week():
+    subjects = {s: subject(s, 4) for s in ("isn", "red", "bd", "es", "pa")}
+    # Cinco disciplinas da mesma turma ADS-5, cada uma com um professor diferente.
+    teachers = {f"p{i}": {"teacherId": f"p{i}", "name": f"P{i}"} for i in range(5)}
+    classes = [{"classId": f"c-{s}", "code": "ADS-5", "term": "2026.2", "subjectId": s} for s in subjects]
+    quals = [qual(f"p{i}", s) for i, s in enumerate(subjects)]
+    allocations, unresolved = generator.generate(classes, subjects, teachers, quals, {})
+    assert unresolved == []
+    seen = []
+    for a in allocations:
+        for other in seen:
+            assert not (a["day"] == other["day"] and a["start"] < other["end"] and other["start"] < a["end"]), (a, other)
+        seen.append(a)
+    # 10 aulas da turma distribuídas pelos 5 dias, sem amontoar.
+    per_day = {}
+    for a in allocations:
+        per_day[a["day"]] = per_day.get(a["day"], 0) + 1
+    assert max(per_day.values()) - min(per_day.values()) <= 1
+
+
+def test_same_code_in_other_term_is_another_class():
+    subjects = {"isn": subject("isn", 2), "red": subject("red", 2)}
+    teachers = {"p0": {"teacherId": "p0", "name": "P0"}, "p1": {"teacherId": "p1", "name": "P1"}}
+    classes = [{"classId": "a", "code": "ADS-5", "term": "2026.2", "subjectId": "isn"},
+               {"classId": "b", "code": "ADS-5", "term": "2027.1", "subjectId": "red"}]
+    allocations, _ = generator.generate(classes, subjects, teachers, [qual("p0", "isn"), qual("p1", "red")], {},
+                                        days=["MON"], slots=[("08:00", "10:00")])
+    assert len(allocations) == 2
